@@ -166,7 +166,7 @@ def read_csv_rgb(file: TextIO | Path | str) -> pd.DataFrame:
     # Now get colors family and light family if there any
     # Keep first color if more than one, and same for light
     names = data.loc[:, 'name'].str.split(r'[\s,\/]').apply(pd.Series)
-    lab, cnts = np.unique(names.stack().values.ravel(), return_counts=1)
+    lab, cnts = np.unique(names.stack().dropna().values.ravel(), return_counts=1)
     # Keep labels that appear more than 20 times: lab[cnts>20]
     #   this list:
     #       ['blue', 'bright', 'brown', 'dark', 'green', 'grey', 'light',

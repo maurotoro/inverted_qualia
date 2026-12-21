@@ -14,24 +14,40 @@ authors = [
 ]
 description = "A pythonic take on some philosophy."
 readme = "README.md"
-dynamic = ["dependencies"]
 requires-python = ">=3.11"
+dependencies = [
+  "joblib>=1.3",
+  "matplotlib>=3.10",
+  "numpy>=2.1",
+  "pandas>=2.3",
+  "scikit-image>=0.25",
+  "scikit-learn>=1.6",
+  "scipy>=1.15",
+  "tqdm>=4.66",
+]
 classifiers = [
-    'Development Status :: 4 - Beta',
-    'Environment :: Console',
-    'Intended Audience :: Science/Research',
-    'Intended Audience :: Developers',
-    'Operating System :: OS Independent',
-    'Programming Language :: Python',
-    'Programming Language :: Python :: 3',
-    'Programming Language :: Python :: 3.11',
-    "Programming Language :: Python :: 3",
-    "License :: TBA",
-    "Operating System :: OS Independent",
+  'Development Status :: 4 - Beta',
+  'Environment :: Console',
+  'Intended Audience :: Science/Research',
+  'Intended Audience :: Developers',
+  'Operating System :: OS Independent',
+  'Programming Language :: Python',
+  'Programming Language :: Python :: 3',
+  'Programming Language :: Python :: 3.11',
+  "Programming Language :: Python :: 3",
+  "License :: TBA",
+  "Operating System :: OS Independent",
 ]
 
-[tool.setuptools.dynamic]
-dependencies = {file = ["requirements.txt"]}
+[project.optional-dependencies]
+docs = [
+  "mkdocs",
+  "mkdocs-material",
+  "mkdocs-material-extensions",
+  "mkdocs-with-pdf",
+  "mkdocstrings-python",
+]
+test = ["pytest"]
 
 [project.urls]
 Homepage = "https://github.com/maurotoro/inverted_qualia"
