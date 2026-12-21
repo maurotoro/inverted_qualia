@@ -37,14 +37,14 @@ class Perceiver():
 
     def __init__(
         self,
-        file: TextIO,
+        file: TextIO | Path | str,
         inversion: Callable | None = None,
     ) -> None:
-        # Set qualia
-        self.qualia, self.prototypes = self.set_qualia(file, inversion)
+        # Set qualia after inversion
         self.inversion = inversion
         if self.inversion in self._inversions:
             self.inv_name = self.inversion.__name__
+        self.qualia, self.prototypes = self.set_qualia(file, inversion)
         # Set the dataframes for train and test
         self.set_classification_frames()
 
@@ -65,9 +65,11 @@ class Perceiver():
 
     def set_qualia(
         self,
-        file: TextIO,
+        file: TextIO | Path | str,
         inversion: Callable | None = None,
-    ) -> list[pd.DataFrame]:
+    ) -> tuple[pd.DataFrame, pd.DataFrame]:
+        if not isinstance(file, Path):
+            file = Path(file)
         # Set the qualia dataframe
         df_qualia = get_df_qualia(file)
         # If needed do an inversion
@@ -321,16 +323,16 @@ def compare_qualia_spaces(observers: list[Perceiver]):
 
 
 if __name__ == "__main__":
-    file_color = Path("assets/satfaces.txt")
+    file_color = Path("assets/rgb.txt")
     now = datetime.now()
     observer = Perceiver(file_color)
     obs_load = datetime.now()
-    # observer_ih = Perceiver(file_color, inv_hue)
+    observer_ih = Perceiver(file_color, inv_hue)
     # observer_is = Perceiver(file_color, inv_sat)
-    observer_iv = Perceiver(file_color, rand_hue)
+    # observer_iv = Perceiver(file_color, rand_hue)
     # Some tests in scoring
     score_metric = "f1_score"
-    scores = observer.test_classification(score_metric)
-    scores_ih = observer_ih.test_classification(score_metric)
+    # scores = observer.test_classification(score_metric)
+    # scores_ih = observer_ih.test_classification(score_metric)
     # scores_is = observer_is.test_classification()
     # scores_iv = observer_iv.test_classification()
