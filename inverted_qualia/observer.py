@@ -1,0 +1,482 @@
+"""An Observer discriminates colors within its Qualia space.
+
+An :class:`Observer` clusters the colors it experiences -- its Qualia space,
+see ``GLOSSARY.md`` -- in each supported Color space (rgb, hsv, cie), and
+anchors every cluster to a Color family through the Prototypes. An optional
+Inversion transforms the Qualia space before clustering, modeling
+inverted-qualia scenarios; a Discriminator swaps the clustering algorithm.
+
+Domain language (Observer, Qualia space, Color family, Prototype, Inversion)
+is defined in ``GLOSSARY.md``.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Callable, TextIO
+
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import sklearn.cluster as clst
+import sklearn.manifold as skmanif
+import sklearn.metrics as metrics
+from joblib import Parallel, delayed
+from scipy.optimize import linear_sum_assignment as linear_assignment
+from sklearn.decomposition import PCA
+from sklearn.metrics import pairwise_distances, pairwise_distances_argmin
+from tqdm.auto import tqdm
+
+from inverted_qualia.color_spaces import (
+    get_df_qualia,
+    inv_hue,
+    inv_sat,
+    inv_val,
+    rand_all,
+    rand_hue,
+)
+
+
+class Discriminator:
+    """Interface for the algorithm an Observer uses to discriminate colors.
+
+    Perception as discrimination: the Observer partitions the colors of its
+    Qualia space into clusters. ``fit`` learns the partition; ``predict``
+    must return cluster indices for new colors that are consistent with the
+    partition learned by ``fit``.
+    """
+
+    def fit(self, X) -> None:
+        """Learn the partition of the colors in X."""
+        raise NotImplementedError
+
+    def predict(self, X) -> np.ndarray:
+        """Return the cluster index of each color in X, consistent with fit."""
+        raise NotImplementedError
+
+
+class KMeansDiscriminator(Discriminator):
+    """Discriminate colors with k-means clustering."""
+
+    def __init__(self, n_clusters: int, n_init: int = 30) -> None:
+        self.n_clusters = n_clusters
+        self.model = clst.KMeans(n_clusters=n_clusters, n_init=n_init)
+
+    def fit(self, X) -> None:
+        self.model.fit(X)
+
+    def predict(self, X) -> np.ndarray:
+        return self.model.predict(X)
+
+
+class DBSCANDiscriminator(Discriminator):
+    """Discriminate colors with DBSCAN.
+
+    Transductive: ``predict`` refits on the given data, so its cluster
+    indices are only consistent with ``fit`` when both see the same colors.
+    The Observer raises a ValueError when such a Discriminator cannot name
+    new colors consistently.
+    """
+
+    def __init__(self, eps: float, min_samples: int) -> None:
+        self.eps = eps
+        self.min_samples = min_samples
+        self.model = clst.DBSCAN(eps=eps, min_samples=min_samples)
+
+    def fit(self, X) -> None:
+        self.model.fit(X)
+
+    def predict(self, X) -> np.ndarray:
+        return self.model.fit_predict(X)
+
+
+class AgglomerativeDiscriminator(Discriminator):
+    """Discriminate colors with agglomerative clustering.
+
+    Transductive: ``predict`` refits on the given data, so its cluster
+    indices are only consistent with ``fit`` when both see the same colors.
+    The Observer raises a ValueError when such a Discriminator cannot name
+    new colors consistently.
+    """
+
+    def __init__(self, n_clusters: int) -> None:
+        self.n_clusters = n_clusters
+        self.model = clst.AgglomerativeClustering(n_clusters=n_clusters)
+
+    def fit(self, X) -> None:
+        self.model.fit(X)
+
+    def predict(self, X) -> np.ndarray:
+        return self.model.fit_predict(X)
+
+
+class Observer:
+    """An agent that discriminates colors into Color families and can name new colors.
+
+    One Observer has exactly one Qualia space: the colors of ``file`` as it
+    experiences them, i.e. after ``inversion`` transformed them. It learns
+    one clustering per Color space (rgb, hsv, cie), anchors every cluster to
+    a Color family through the Prototypes, and scores how well the anchored
+    clusters name held-out colors.
+    """
+
+    # Column groups of the Qualia space, one per Color space
+    _labels = [[y for y in x] for x in ["rgb", "hsv", "cie"]]
+
+    def __init__(
+        self,
+        file: TextIO | Path | str,
+        inversion: Callable | None = None,
+        discriminator: Discriminator | None = None,
+    ) -> None:
+        """
+        Args:
+            file: file with the color data (rgb.txt or satfaces.txt format).
+            inversion: an Inversion of the Qualia space; any callable taking
+                and returning a DataFrame. Defaults to no inversion.
+            discriminator: the clustering algorithm to discriminate with.
+                Defaults to k-means with as many clusters as Prototypes.
+        """
+        if inversion is not None and not callable(inversion):
+            raise TypeError(
+                f"The inversion must be callable, got {type(inversion).__name__}."
+            )
+        self.inversion = inversion
+        self.inv_name = getattr(inversion, "__name__", None) if inversion else None
+        self.discriminator = discriminator
+        self.qualia, self.prototypes = self.set_qualia(file, inversion)
+        self.set_classification_frames()
+
+    @property
+    def name(self) -> str:
+        """Identify the Observer by its Inversion and Discriminator."""
+        base = self.inv_name or "plain"
+        if self.discriminator is not None:
+            return f"{base}:{type(self.discriminator).__name__}"
+        return base
+
+    @property
+    def rgb(self) -> pd.DataFrame:
+        """The RGB coordinates of the Qualia space."""
+        return self.qualia.loc[:, self._labels[0]]
+
+    @property
+    def hsv(self) -> pd.DataFrame:
+        """The HSV coordinates of the Qualia space."""
+        return self.qualia.loc[:, self._labels[1]]
+
+    @property
+    def cie(self) -> pd.DataFrame:
+        """The CIELAB coordinates of the Qualia space."""
+        return self.qualia.loc[:, self._labels[2]]
+
+    def set_qualia(
+        self,
+        file: TextIO | Path | str,
+        inversion: Callable | None = None,
+    ) -> tuple[pd.DataFrame, pd.DataFrame]:
+        """Load the Qualia space, apply the Inversion, and set the Prototypes.
+
+        Args:
+            file: file with the color data.
+            inversion: an Inversion of the Qualia space.
+
+        Returns:
+            The Qualia space and the Prototypes, one per Color family.
+
+        Raises:
+            TypeError: If the inversion is not callable.
+            ValueError: If the file format is not recognized.
+        """
+        if not isinstance(file, Path):
+            file = Path(file)
+        df_qualia = get_df_qualia(file)
+        if inversion is not None:
+            df_qualia = inversion(df_qualia)
+        if "rgb" in file.name:
+            # The Prototype of a family is the color named after it
+            df_prototype = (
+                df_qualia.loc[df_qualia.loc[:, "color_family"].dropna().unique(), :]
+            )
+        elif "satfaces" in file.name:
+            # The Prototype of a family is the median of its colors
+            cols = [l for ls in self._labels for l in ls] + ["color_family"]
+            df_prototype = (
+                df_qualia.loc[:, cols].groupby("color_family").median()
+            )
+        else:
+            raise ValueError("Is not possible to set a Prototype DataFrame.")
+        return df_qualia, df_prototype
+
+    def set_classification_frames(self) -> None:
+        """Split the Qualia space into train, test and eval_set frames.
+
+        The Prototypes always join the train frame: they anchor the clusters.
+        """
+        df_prototype = self.prototypes
+        df_qualia = self.qualia
+        df_qualia = df_qualia.loc[~df_qualia.index.isin(df_prototype.index), :]
+        df_test = df_qualia.groupby("color_family").sample(n=25)
+        df_train = (
+            df_qualia.loc[~df_qualia.index.isin(df_test.index), :]
+            .query("~color_family.isnull()")
+            .groupby("color_family")
+            .sample(frac=.90)
+        )
+        df_train = pd.concat([df_train, df_prototype])
+        df_eval = df_qualia.loc[
+            ~df_qualia.index.isin(np.concatenate([df_train.index, df_test.index])), :
+        ]
+        self.train = df_train
+        self.test = df_test
+        self.eval_set = df_eval
+
+    def plot_qualia_3d(self, subsamp: int = 300) -> tuple[plt.Figure, np.ndarray]:
+        """Plot a sample of the Qualia space in 3D, one panel per Color space."""
+        labels = self._labels
+        df_qualia = self.qualia.dropna(subset="color_family").sample(n=subsamp)
+        df_rgb = df_qualia.loc[:, ["r", "g", "b"]]
+        axlabs = ["xlabel", "ylabel", "zlabel"]
+        fig, axs = plt.subplots(
+            nrows=1,
+            ncols=3,
+            figsize=[16, 5],
+            subplot_kw=dict(projection="3d"),
+        )
+        for ax, lab in zip(axs.ravel(), labels):
+            df = df_qualia.loc[:, lab]
+            ax.scatter3D(*df.values.T, c=df_rgb.values, edgecolors=df_rgb.values)
+            _ = ax.set(
+                **{
+                    x: r"$\bf{" + f"{l.upper()}" + "}$"
+                    for x, l in zip(axlabs, lab)
+                })
+        return fig, axs
+
+    def plot_qualia_2d(self) -> tuple[plt.Figure, np.ndarray]:
+        """Plot the Qualia space in 2D PCA projections, one panel per Color space."""
+        df_qualia = self.qualia.dropna(subset="color_family")
+        labels = self._labels
+        df_rgb = df_qualia.loc[:, ["r", "g", "b"]]
+        fig, axs = plt.subplots(ncols=3, nrows=1, figsize=[16, 5])
+        for lab, ax in zip(labels, axs.ravel()):
+            df = df_qualia.loc[:, lab]
+            pca = PCA(n_components=2)
+            dim_red = pca.fit_transform(df.values)
+            ax.scatter(*dim_red.T, c=df_rgb.values,
+                       edgecolors=df_qualia.loc[:, "color_family"].values)
+        return fig, axs.ravel()
+
+    def manifold_cluster(self, show: bool = False) -> None:
+        """Learn a 2D Isomap manifold per Color space and cluster on it.
+
+        Sets the ``manifolds``, ``clustering`` and ``clust_labels`` attributes,
+        one entry per Color space keyed by ``"rgb"``, ``"hsv"`` and ``"cie"``.
+        """
+        labels = self._labels
+        if show:
+            fig, axs = plt.subplots(nrows=2, ncols=3, figsize=[16, 5])
+        manifolds, clustering, clust_labels = dict(), dict(), dict()
+        for label in labels:
+            df_qualia = self.qualia.dropna(subset="color_family").loc[:, label]
+            df_qualia_l = self.qualia.dropna(
+                subset="color_family").loc[:, "color_family"]
+            df_prototypes = (
+                pd.concat([df_qualia, df_qualia_l], axis=1)
+                .groupby("color_family")
+                .median()
+            )
+            manif_ = skmanif.Isomap(n_neighbors=25, n_components=2, metric="euclidean")
+            learn_s = manif_.fit_transform(df_qualia.values)
+            proto_manif = manif_.transform(df_prototypes.values)
+            clust_ = clst.KMeans(
+                n_clusters=df_prototypes.shape[0],
+                n_init=30,
+            )
+            preds = clust_.fit_predict(learn_s)
+            pred_labels = df_qualia_l.unique()[preds]
+            idx_2_ids = self.map_clst_to_labels(
+                df_qualia_l.values, pred_labels,
+                df_prototypes.index.values,
+                ret_labels=0,
+            )
+            manifolds["".join(label)] = manif_
+            clustering["".join(label)] = clust_
+            clust_labels["".join(label)] = df_prototypes.iloc[idx_2_ids, :].index.values.tolist()
+            if show:
+                ax = axs[0, list(map("".join, labels)).index("".join(label))]
+                c = self.qualia.loc[df_qualia.index, ["r", "g", "b"]].values
+                edgecolors = [
+                    f"xkcd:{c}" for c in self.qualia.loc[df_qualia.index, "color_family"].values
+                ]
+                _ = ax.scatter(*learn_s[:, :2].T, c=c, edgecolors=edgecolors)
+        if show:
+            plt.close(fig)
+        self.manifolds = manifolds
+        self.clustering = clustering
+        self.clust_labels = clust_labels
+
+    def show_samples(self) -> None:
+        """Plot the clustered colors on the learned manifolds."""
+        labels = self._labels
+        fig, axs = plt.subplots(nrows=2, ncols=3, figsize=[16, 5])
+        for label, ax in zip(labels, axs.ravel()):
+            df_qualia = self.qualia.dropna(subset="color_family").loc[:, label]
+            c = self.qualia.loc[df_qualia.index, ["r", "g", "b"]].values
+            learn_s = self.manifolds["".join(label)].embedding_
+            edgecolors = [
+                f"xkcd:{c}" for c in self.qualia.loc[df_qualia.index, "color_family"].values
+            ]
+            _ = ax.scatter(*learn_s[:, :2].T, c=c, edgecolors=edgecolors)
+        plt.close(fig)
+
+    @staticmethod
+    def map_clst_to_labels(true_labels, pred_labels, names, ret_labels=False):
+        """Match predicted cluster indices to family names via a cost matrix."""
+        cm = metrics.confusion_matrix(true_labels, pred_labels)
+        cm = (-cm + np.max(cm))
+        indexes = linear_assignment(cm)[1]
+        if ret_labels:
+            return [names[x] for x in indexes]
+        return indexes
+
+    def cluster_perception(
+        self,
+        show: bool = False,
+        score_metric: str = "v_measure_score",
+    ) -> list[float]:
+        """Discriminate each Color space and score the naming of held-out colors.
+
+        Every cluster is anchored to a Color family through the Prototypes:
+        the family of the nearest Prototype to the cluster center. With an
+        injected Discriminator the centers are recovered as the mean of the
+        train colors assigned to each cluster.
+
+        Args:
+            show: plot the train, test and eval_set projections per space.
+            score_metric: any sklearn.metrics scorer; scored between the true
+                Color families and the anchored cluster labels.
+
+        Returns:
+            One score per Color space, in rgb, hsv, cie order.
+        """
+        n_colors = self.prototypes.shape[0]
+        kwargs_metric = dict(average="weighted") if score_metric == "f1_score" else dict()
+        acc_metric = getattr(metrics, score_metric)
+        scores = []
+        for label in self._labels:
+            train = self.train.loc[:, label]
+            train_l = self.train.loc[:, "color_family"]
+            test = self.test.loc[:, label]
+            test_l = self.test.loc[:, "color_family"]
+            eval_df = self.eval_set.dropna().loc[:, label]
+            eval_l = self.eval_set.dropna().loc[:, "color_family"]
+            prototypes = self.prototypes.loc[:, label]
+            if self.discriminator is not None:
+                self.discriminator.fit(train.values)
+                train_clusters = self.discriminator.predict(train.values)
+                predictions = self.discriminator.predict(test.values)
+                known = np.unique(train_clusters)
+                if not np.isin(np.unique(predictions), known).all():
+                    raise ValueError(
+                        "The Discriminator produced cluster indices on the test "
+                        "colors that it did not produce on the train colors; "
+                        "transductive discriminators (DBSCAN, Agglomerative) "
+                        "cannot name new colors consistently."
+                    )
+                # One center per predicted cluster: the mean of the train
+                # colors assigned to it
+                centers = np.vstack([
+                    train.values[train_clusters == cluster].mean(axis=0)
+                    for cluster in known
+                ])
+                idx_2_ids = pairwise_distances_argmin(centers, prototypes.values)
+            else:
+                clust = clst.KMeans(n_clusters=n_colors, n_init=n_colors)
+                clust.fit(train.values)
+                idx_2_ids = pairwise_distances_argmin(
+                    clust.cluster_centers_, prototypes.values,
+                )
+                predictions = clust.predict(test.values)
+            clust_labels = prototypes.iloc[idx_2_ids].index
+            score = acc_metric(
+                test_l.values,
+                clust_labels[predictions].values,
+                **kwargs_metric,
+            )
+            scores.append(score)
+            if show:
+                fig, axs = plt.subplots(3, 1)
+                _ = fig.suptitle("".join(label))
+                pca = PCA(n_components=2)
+                dim_red = pca.fit_transform(train)
+                _ = axs[0].scatter(*dim_red.T, c=train_l)
+                _ = axs[0].set_title("train")
+                _ = axs[1].scatter(*pca.transform(test).T,
+                                   c=clust_labels[predictions])
+                _ = axs[1].set_title("test")
+                _ = axs[2].scatter(*pca.transform(eval_df).T, c=eval_l)
+                _ = axs[2].set_title("eval")
+                plt.close(fig)
+        return scores
+
+    def plot_2d_prototypes(self) -> tuple[plt.Figure, np.ndarray]:
+        """Plot one swatch per Prototype, titled by its Color family."""
+        ncols = int(np.ceil(np.sqrt(self.prototypes.shape[0])))
+        nrows = int(np.floor(np.sqrt(self.prototypes.shape[0])))
+        fig, axs = plt.subplots(ncols=ncols, nrows=nrows)
+        df_rgbs = self.prototypes.loc[:, ["r", "g", "b"]]
+        for ax, (c_n, df) in zip(axs.ravel(), df_rgbs.iterrows()):
+            ax.set_facecolor(df.values)
+            ax.set_title(c_n)
+            ax.set(xticks=[], yticks=[])
+        return fig, axs.ravel()
+
+    def test_classification(
+        self,
+        score_metric: str = "v_measure_score",
+        n_iter: int = 10,
+    ) -> list[list[float]]:
+        """Repeat the discrimination ``n_iter`` times and return all scores.
+
+        The repetition measures the Consistency of the Observer: how much
+        its clusterings agree across runs of the same task.
+        """
+        return Parallel(n_jobs=-1)(
+            delayed(self.cluster_perception)(score_metric=score_metric)
+            for _ in tqdm(range(n_iter))
+        )
+
+
+def compare_observers(
+    observers: list[Observer],
+    score_metric: str = "v_measure_score",
+    n_iter: int = 10,
+) -> dict[str, float]:
+    """Score every Observer and return the mean score per Observer name."""
+    results = {}
+    for observer in observers:
+        scores = observer.test_classification(score_metric=score_metric, n_iter=n_iter)
+        results[observer.name] = float(np.mean(scores))
+    return results
+
+
+def compare_qualia_spaces(observers: list[Observer]):
+    """Cross-predict between the Qualia spaces of several Observers.
+
+    Not implemented yet: this will fit the label mapping on one Observer's
+    Qualia space, apply it to the others', and score the agreement -- the
+    undetectability experiment. Tracked in issue #4.
+    """
+    raise NotImplementedError(
+        "compare_qualia_spaces is the undetectability experiment; see issue #4."
+    )
+
+
+if __name__ == "__main__":
+    file_color = Path("assets/rgb.txt")
+    observer = Observer(file_color)
+    observer_ih = Observer(file_color, inversion=inv_hue)
+    score_metric = "f1_score"
+    print("plain:", observer.cluster_perception(score_metric=score_metric))
+    print("inv_hue:", observer_ih.cluster_perception(score_metric=score_metric))

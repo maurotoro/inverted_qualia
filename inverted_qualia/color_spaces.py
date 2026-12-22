@@ -13,7 +13,7 @@ from pandas import IndexSlice as idx
 from skimage.color import rgb2hsv, rgb2lab, hsv2rgb, rgb2rgbcie, rgb2xyz
 
 @dataclass
-class color:
+class Color:
     name: str
     hex_rgb: str
 
