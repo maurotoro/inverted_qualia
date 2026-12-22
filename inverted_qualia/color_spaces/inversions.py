@@ -53,13 +53,26 @@ def inv_val(df_qual: pd.DataFrame) -> pd.DataFrame:
 
 
 def inv_hue(df_qual: pd.DataFrame) -> pd.DataFrame:
-    """Reflect the hue channel (h → 1 − h): an affine Inversion on HSV.
+    """Reflect the hue channel (h → 1 − h): an orientation-reversing Inversion on HSV.
 
     The reflection fixes the red/cyan axis and swaps the green-ish and
-    blue-ish regions.
+    blue-ish regions: family order around the hue wheel is reversed.
     """
     df_inv = df_qual.copy()
     df_inv.loc[:, 'h'] = np.abs(df_inv.loc[:, 'h'] - 1).values
+    return _rederive_rgb_cie_from_hsv(df_inv)
+
+
+def shift_hue(df_qual: pd.DataFrame, amount: float = 0.5) -> pd.DataFrame:
+    """Rotate the hue wheel by ``amount`` of a full turn (h → h + amount, mod 1).
+
+    Unlike the reflection, a rotation preserves family order around the hue
+    wheel: every Color family lands on the family ``amount`` further along.
+    With ``amount = 0.5`` every hue maps to its complement (red ↔ cyan,
+    green ↔ magenta, blue ↔ yellow); ``amount = 0`` is the identity.
+    """
+    df_inv = df_qual.copy()
+    df_inv.loc[:, 'h'] = (df_inv.loc[:, 'h'] + amount) % 1.0
     return _rederive_rgb_cie_from_hsv(df_inv)
 
 

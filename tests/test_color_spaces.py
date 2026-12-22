@@ -69,6 +69,29 @@ def test_rand_hue_permutes_hue():
     assert not np.allclose(out["h"].values, FRAME["h"].values)
 
 
+def test_shift_hue_rotates_by_amount():
+    out = iq.shift_hue(FRAME, amount=0.5)
+    expected = (FRAME["h"] + 0.5) % 1.0
+    assert np.allclose(out["h"], expected, atol=1e-6)
+    assert np.allclose(out["s"], FRAME["s"]) and np.allclose(out["v"], FRAME["v"])
+    # a rotation is a bijection of the circle: the linear-sorted multiset does
+    # NOT survive the wraparound, but shifting back restores the multiset
+    back = (out["h"] - 0.5) % 1.0
+    assert np.allclose(sorted(back.values), sorted(FRAME["h"].values), atol=1e-6)
+
+
+def test_shift_hue_zero_is_identity():
+    out = iq.shift_hue(FRAME, amount=0.0)
+    for col in ["r", "g", "b", "h", "s", "v"]:
+        assert np.allclose(out[col], FRAME[col], atol=1e-6), col
+
+
+def test_shift_hue_changes_pairing():
+    """A rotation moves values across families, so the pairing changes."""
+    out = iq.shift_hue(FRAME, amount=0.5)
+    assert pairs(out) != pairs(FRAME)
+
+
 def test_scramble_within_family_preserves_pairing():
     """The bookend property: the (coordinate → label) pairing is unchanged."""
     out = iq.scramble_within_family(FRAME)

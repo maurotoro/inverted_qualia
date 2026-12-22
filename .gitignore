@@ -19,6 +19,6 @@ pyvenv.cfg
 *.egg
 *info
 *.pyc
-data/
+/data/
 logs/
 site/

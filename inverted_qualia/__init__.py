@@ -16,6 +16,7 @@ from inverted_qualia.color_spaces import (
     rand_hue,
     scramble_qualia,
     scramble_within_family,
+    shift_hue,
 )
 from inverted_qualia.data import (
     derive_prototypes,
@@ -73,6 +74,7 @@ __all__ = [
     "save_run",
     "scramble_qualia",
     "scramble_within_family",
+    "shift_hue",
     "score",
     "split_qualia",
     "subsample_train",

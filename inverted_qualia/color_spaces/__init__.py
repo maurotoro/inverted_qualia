@@ -7,6 +7,7 @@ from inverted_qualia.color_spaces.inversions import (
     rand_hue,
     scramble_qualia,
     scramble_within_family,
+    shift_hue,
 )
 from inverted_qualia.color_spaces.spaces import (
     MANIPULATION_SPACE,
@@ -28,4 +29,5 @@ __all__ = [
     "rand_hue",
     "scramble_qualia",
     "scramble_within_family",
+    "shift_hue",
 ]
