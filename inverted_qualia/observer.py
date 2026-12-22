@@ -251,7 +251,13 @@ class Observer:
             return df_qualia.loc[df_qualia.loc[:, "color_family"].dropna().unique(), :]
         if "satfaces" in file.name:
             cols = [l for ls in self._labels for l in ls] + ["color_family"]
-            return df_qualia.loc[:, cols].groupby("color_family").median()
+            df_prototype = (
+                df_qualia.loc[:, cols].groupby("color_family").median()
+            )
+            # groupby drops the key from the columns; restore it so the
+            # Prototype rows carry their Color family when they join train
+            df_prototype["color_family"] = df_prototype.index
+            return df_prototype
         raise ValueError("Is not possible to set a Prototype DataFrame.")
 
     def set_classification_frames(self) -> None:
