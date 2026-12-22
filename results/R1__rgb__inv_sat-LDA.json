@@ -1,0 +1,86 @@
+{
+  "run_id": "R1",
+  "timestamp": "2026-12-22T12:49:16+00:00",
+  "config": {
+    "dataset": "rgb",
+    "observer": "inv_sat:LDA",
+    "inversion": "inv_sat",
+    "categorizer": "LDA",
+    "split_seed": 20261222,
+    "n_iter": 1,
+    "train_size": 0,
+    "inversion_params": {
+      "shift_hue": {
+        "amount": 0.5
+      }
+    }
+  },
+  "environment": {
+    "timestamp": "2026-12-22T12:49:16+00:00",
+    "python": "3.14.6",
+    "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.39",
+    "inverted_qualia": "0.0.1",
+    "git_commit": "c0ac6a0",
+    "libs": {
+      "numpy": "2.5.5",
+      "pandas": "3.1.2",
+      "scikit-learn": "1.10.0",
+      "scikit-image": "0.26.0",
+      "matplotlib": "3.11.2",
+      "joblib": "1.6.0",
+      "tqdm": "4.70.2"
+    }
+  },
+  "scores": {
+    "v_measure_score": [
+      0.3074518550761666
+    ],
+    "adjusted_rand_score": [
+      0.10791540396935766
+    ],
+    "f1_score": [
+      0.2784953205827378
+    ],
+    "accuracy_score": [
+      0.3377777777777778
+    ]
+  },
+  "summary": {
+    "v_measure_score": {
+      "n": 1,
+      "mean": 0.3074518550761666,
+      "std": 0.0,
+      "ci95": [
+        0.3074518550761666,
+        0.3074518550761666
+      ]
+    },
+    "adjusted_rand_score": {
+      "n": 1,
+      "mean": 0.10791540396935766,
+      "std": 0.0,
+      "ci95": [
+        0.10791540396935766,
+        0.10791540396935766
+      ]
+    },
+    "f1_score": {
+      "n": 1,
+      "mean": 0.2784953205827378,
+      "std": 0.0,
+      "ci95": [
+        0.2784953205827378,
+        0.2784953205827378
+      ]
+    },
+    "accuracy_score": {
+      "n": 1,
+      "mean": 0.3377777777777778,
+      "std": 0.0,
+      "ci95": [
+        0.3377777777777778,
+        0.3377777777777778
+      ]
+    }
+  }
+}
