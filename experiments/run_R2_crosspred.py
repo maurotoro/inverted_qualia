@@ -18,7 +18,7 @@ from pathlib import Path
 
 from inverted_qualia import Observer, report_agreement, save_run, transfer_predictions
 
-from run_common import DATASETS, SEED, build_observers
+from run_common import DATASETS, SEED, build_observers, subsample_train
 
 # The scoped satfaces matrix of live-runs.md section 3: the key Observers only
 SATFACES_ONLY = ["plain", "inv_hue", "scramble"]
@@ -29,12 +29,19 @@ def run_r2(
     seed: int,
     results_dir: Path,
     only: list[str] | None,
+    train_size: int = 0,
 ) -> None:
     observers = build_observers(dataset, seed=seed, only=only)
+    if train_size:
+        for observer in observers:
+            subsample_train(observer, train_size, seed=seed)
     names = [o.name for o in observers]
     if "plain" not in names:
-        observers.insert(0, Observer(DATASETS[dataset], split_seed=seed))
-    print(f"R2 {dataset}: {len(observers)} observers")
+        plain_alone = Observer(DATASETS[dataset], split_seed=seed)
+        if train_size:
+            subsample_train(plain_alone, train_size, seed=seed)
+        observers.insert(0, plain_alone)
+    print(f"R2 {dataset}: {len(observers)} observers, train_size={train_size or 'full'}")
 
     # R2a -- behavioral agreement between all ordered pairs
     agreement = report_agreement(observers)
@@ -52,6 +59,8 @@ def run_r2(
     plain = next(o for o in observers if o.name == "plain")
     transfers = {}
     twin = Observer(DATASETS[dataset], split_seed=seed)
+    if train_size:
+        subsample_train(twin, train_size, seed=seed)
     transfers["plain_baseline"] = transfer_predictions(plain, twin)
     print(f"  plain->plain baseline acc={transfers['plain_baseline']['hsv']['accuracy_score']:.3f}")
     for target in observers:
@@ -77,6 +86,8 @@ def main() -> None:
     parser.add_argument("--only", default=None,
                         help="comma-separated Observer-name substrings; "
                              "satfaces defaults to the key Observers")
+    parser.add_argument("--satfaces-train-size", type=int, default=20000,
+                        help="stratified train subsample for satfaces; 0 keeps the full frame")
     parser.add_argument("--seed", type=int, default=SEED)
     args = parser.parse_args()
 
@@ -86,7 +97,8 @@ def main() -> None:
         if only is None and dataset == "satfaces":
             only = ",".join(SATFACES_ONLY)
         only = only.split(",") if only else None
-        run_r2(dataset, args.seed, Path(args.results_dir), only)
+        train_size = 0 if dataset == "rgb" else args.satfaces_train_size
+        run_r2(dataset, args.seed, Path(args.results_dir), only, train_size)
 
 
 if __name__ == "__main__":
