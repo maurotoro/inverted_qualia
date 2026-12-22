@@ -210,3 +210,37 @@ results:
 4. R1 satfaces + R2a on the three key Observers.
 5. R3 whenever convenient.
 6. Freeze results → write the results document → build/point the dashboard.
+
+## 9. Methodology notes from the first live runs (2026-12-22)
+
+Findings from executing sections 3-4; they amend the protocol above.
+
+1. **Subsampling breaks the within-family identity.** `scramble_within_family`
+   permutes values across the full dataset, so a *train subsample* taken after
+   the scramble holds a different random subset of each family's color pool
+   than the plain Observer's train does. The R2a satfaces numbers first
+   obtained at `--satfaces-train-size 20000` (kept in git history) therefore
+   measured a subsampling artifact, not the hypothesis: hsv agreement 0.367
+   against a 0.824 floor, with all confusions between neighbor families
+   (blue/light-blue, olive/brown, pink/red). **R2a on satfaces must run at
+   full train size**, where the scrambled train multiset is identical to the
+   plain one and the hypothesis gets its clean test.
+2. **Single-draw R2a is a noisy statistic.** Across 16 independent fit pairs,
+   two *identical* plain Observers agreed between 0.671 and 0.960 (hsv). Any
+   single naming pass carries ~±0.15 of k-means noise. The verdict criteria
+   should compare agreement *distributions* (repeated naming passes) against
+   the plain-twin floor distribution, not single draws; until R2a is repeated,
+   lean on the R1 distributions and R2b when reading single-pass numbers.
+3. **The rgb within-family divergence is a Prototype-rule effect (working
+   hypothesis).** On rgb, Prototypes are single named colors, so a
+   within-family scramble jitters each family's Prototype into overlapping
+   regions and flips anchor assignments; on satfaces the median Prototypes
+   are invariant under the permutation. The full-train R2a satfaces run now
+   in flight decides this: agreement ~at floor confirms the Prototype rule
+   drives the rgb divergence (an ADR-worthy nuance); agreement still below
+   floor refutes the within-family candidate outright.
+4. **Fixed en route**: satfaces Prototypes lost their `color_family` column in
+   the groupby, so Prototype rows entered `train` with a NaN family -- harmless
+   for R1/R2 (they score against test labels only) but fatal for R3's
+   supervised fit. Fixed in `_derive_prototypes`; R1/R2 satfaces results were
+   unaffected and needed no rerun.
