@@ -19,12 +19,11 @@ files, the results document, and the dashboard. This file specifies them
 
 R2 is invalid without these; R1/R3 tolerate them but should have them too.
 
-1. **Shared, seeded splits.** `Observer.set_classification_frames` samples
-   train/test randomly per instance, so two Observers currently hold
-   *different* test stimuli. Cross-prediction requires every Observer in a
-   comparison to be evaluated on the *same* stimuli. Add a seeded split
-   (`random_state` parameter, one seed per experiment, recorded in the
-   results) so all Observers of a run share their test rows.
+1. ✅ **Shared, seeded splits** — *done*. `Observer(..., split_seed=<int>)`;
+   the split depends only on the stimuli and their Color families, so
+   Observers built with the same seed hold identical test rows whatever
+   their Inversion; `split_seed=None` keeps random splits. One seed per
+   experiment, recorded in the results.
 2. **Implement the cross-prediction functions** (replacing the
    `NotImplementedError` stub in `observer.py`):
    - `report_agreement(observers)`: each Observer names the shared test

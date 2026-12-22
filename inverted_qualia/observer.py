@@ -130,6 +130,7 @@ class Observer:
         inversion: Callable | None = None,
         discriminator: Discriminator | None = None,
         label_policy: str = "relearned",
+        split_seed: int | None = None,
     ) -> None:
         """
         Args:
@@ -146,6 +147,10 @@ class Observer:
                 naming and reports the family its inverted experience
                 resembles -- the detectable branch. The scrambling control
                 (scramble_qualia) always keeps the plain Prototypes.
+            split_seed: seed for the train/test/eval split. Observers built
+                with the same seed and dataset share their test stimuli,
+                which is what the cross-prediction experiment requires
+                (experiments/live-runs.md). None keeps the split random.
         """
         if inversion is not None and not callable(inversion):
             raise TypeError(
@@ -159,6 +164,7 @@ class Observer:
         self.inv_name = getattr(inversion, "__name__", None) if inversion else None
         self.discriminator = discriminator
         self.label_policy = label_policy
+        self.split_seed = split_seed
         self.qualia, self.prototypes = self.set_qualia(file, inversion)
         self.set_classification_frames()
 
@@ -245,16 +251,22 @@ class Observer:
         """Split the Qualia space into train, test and eval_set frames.
 
         The Prototypes always join the train frame: they anchor the clusters.
+        The split depends only on the stimuli and their Color families -- not
+        on the experienced values -- so Observers built with the same
+        ``split_seed`` hold the same test stimuli, however different their
+        Qualia spaces are.
         """
         df_prototype = self.prototypes
         df_qualia = self.qualia
         df_qualia = df_qualia.loc[~df_qualia.index.isin(df_prototype.index), :]
-        df_test = df_qualia.groupby("color_family").sample(n=25)
+        df_test = df_qualia.groupby("color_family").sample(
+            n=25, random_state=self.split_seed,
+        )
         df_train = (
             df_qualia.loc[~df_qualia.index.isin(df_test.index), :]
             .query("~color_family.isnull()")
             .groupby("color_family")
-            .sample(frac=.90)
+            .sample(frac=.90, random_state=self.split_seed)
         )
         df_train = pd.concat([df_train, df_prototype])
         df_eval = df_qualia.loc[
