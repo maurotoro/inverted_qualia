@@ -49,6 +49,10 @@ docs = [
 ]
 test = ["pytest"]
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
 [project.urls]
 Homepage = "https://github.com/maurotoro/inverted_qualia"
 Issues = "https://github.com/maurotoro/inverted_qualia/issues"

@@ -73,12 +73,12 @@ is code + runs (dashboard/results doc come later as their own plan).
 
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
-| TASK-015 | `tests/test_data.py`: loader shapes/columns/families for both datasets; prototype derivation (satfaces medians carry `color_family`) | | |
-| TASK-016 | `tests/test_color_spaces.py`: channel reflections keep values in range and coherent; within-family scramble preserves the (coordinate → label) pairing exactly; global scramble destroys it | | |
-| TASK-017 | `tests/test_training.py`: split identity across observers with the same seed; prototypes always in train; Trainer lifecycle (predict before fit raises) | | |
-| TASK-018 | `tests/test_observers.py`: LDA determinism (two fits, identical predictions); affine equivariance of LDA under `inv_hue` in hsv space (naming agreement ≥ 0.99); within-family + LDA: accuracy parity with plain (&#124;Δ&#124; ≤ 0.05) — the naming-agreement drop vs the twin floor is the training-sample decoupling signature (measured, not gated) | | |
-| TASK-019 | `tests/test_scoring.py`: metric-family contents; agreement symmetry; summarize determinism and CI ⊇ mean; save_run round-trip in tmp dir; comparison guards (duplicate names, seed/dataset mismatch) | | |
-| TASK-020 | Run full pytest suite green; fix anything surfaced | | |
+| TASK-015 | `tests/test_data.py`: loader shapes/columns/families for both datasets; prototype derivation (satfaces medians carry `color_family`) | ✅ | 2026-12-22 |
+| TASK-016 | `tests/test_color_spaces.py`: channel reflections keep values in range and coherent; within-family scramble preserves the (coordinate → label) pairing exactly; global scramble destroys it | ✅ | 2026-12-22 |
+| TASK-017 | `tests/test_training.py`: split identity across observers with the same seed; prototypes always in train; Trainer lifecycle (predict before fit raises) | ✅ | 2026-12-22 |
+| TASK-018 | `tests/test_observers.py`: LDA determinism (two fits, identical predictions); affine equivariance of LDA under `inv_hue` in hsv space (naming agreement ≥ 0.99); within-family + LDA: accuracy parity with plain (&#124;Δ&#124; ≤ 0.05) — the naming-agreement drop vs the twin floor is the training-sample decoupling signature (measured, not gated) | ✅ | 2026-12-22 |
+| TASK-019 | `tests/test_scoring.py`: metric-family contents; agreement symmetry; summarize determinism and CI ⊇ mean; save_run round-trip in tmp dir; comparison guards (duplicate names, seed/dataset mismatch) | ✅ | 2026-12-22 |
+| TASK-020 | Run full pytest suite green; fix anything surfaced | ✅ | 2026-12-22 |
 
 ### Implementation Phase 3
 

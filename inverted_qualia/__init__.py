@@ -5,6 +5,8 @@ observers) → score and compare (scoring) → record (scoring.results).
 """
 
 from inverted_qualia.color_spaces import (
+    MANIPULATION_SPACE,
+    PERCEPTION_SPACE,
     SPACE_COLUMNS,
     Color,
     get_hsv_and_cie_from_rgb,
@@ -46,6 +48,8 @@ __all__ = [
     "AGREEMENT_METRICS",
     "INVARIANT_METRICS",
     "LABEL_AWARE_METRICS",
+    "MANIPULATION_SPACE",
+    "PERCEPTION_SPACE",
     "SPACE_COLUMNS",
     "Categorizer",
     "Color",
