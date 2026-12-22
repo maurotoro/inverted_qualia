@@ -43,8 +43,15 @@ def run_r2(
         observers.insert(0, plain_alone)
     print(f"R2 {dataset}: {len(observers)} observers, train_size={train_size or 'full'}")
 
+    # A second plain Observer gives the behavioral noise floor: how much two
+    # identical Observers disagree through k-means chance alone. It joins the
+    # agreement matrix under its own alias, and serves as the transfer baseline.
+    twin = Observer(DATASETS[dataset], split_seed=seed, alias="plain_twin")
+    if train_size:
+        subsample_train(twin, train_size, seed=seed)
+
     # R2a -- behavioral agreement between all ordered pairs
-    agreement = report_agreement(observers)
+    agreement = report_agreement(observers + [twin])
     path = save_run(
         results_dir, "R2a",
         {"dataset": dataset, "split_seed": seed, "observers": [o.name for o in observers]},
@@ -58,9 +65,6 @@ def run_r2(
     # R2b -- model transfer from the plain Observer to every other one
     plain = next(o for o in observers if o.name == "plain")
     transfers = {}
-    twin = Observer(DATASETS[dataset], split_seed=seed)
-    if train_size:
-        subsample_train(twin, train_size, seed=seed)
     transfers["plain_baseline"] = transfer_predictions(plain, twin)
     print(f"  plain->plain baseline acc={transfers['plain_baseline']['hsv']['accuracy_score']:.3f}")
     for target in observers:

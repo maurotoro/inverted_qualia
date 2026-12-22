@@ -131,6 +131,7 @@ class Observer:
         discriminator: Discriminator | None = None,
         label_policy: str = "relearned",
         split_seed: int | None = None,
+        alias: str | None = None,
     ) -> None:
         """
         Args:
@@ -151,6 +152,9 @@ class Observer:
                 with the same seed and dataset share their test stimuli,
                 which is what the cross-prediction experiment requires
                 (experiments/live-runs.md). None keeps the split random.
+            alias: display name overriding the derived one; lets a second
+                plain Observer enter an agreement matrix as its own entry
+                (the behavioral noise floor).
         """
         if inversion is not None and not callable(inversion):
             raise TypeError(
@@ -165,12 +169,15 @@ class Observer:
         self.discriminator = discriminator
         self.label_policy = label_policy
         self.split_seed = split_seed
+        self.alias = alias
         self.qualia, self.prototypes = self.set_qualia(file, inversion)
         self.set_classification_frames()
 
     @property
     def name(self) -> str:
         """Identify the Observer by its Inversion, Discriminator and label policy."""
+        if self.alias:
+            return self.alias
         base = self.inv_name or "plain"
         if self.discriminator is not None:
             base = f"{base}:{type(self.discriminator).__name__}"
