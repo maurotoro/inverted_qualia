@@ -35,9 +35,14 @@ R2 is invalid without these; R1/R3 tolerate them but should have them too.
      model applied to the target's coordinates, scored against the true
      Color families — the representational test R2b;
    - `AGREEMENT_METRICS`: the default four-metric set (both families).
-3. **Results serialization.** A small writer producing one JSON per run into
-   `results/`: config, per-iteration scores, summary (mean, std, bootstrap
-   95% CI), seed, package versions, git commit.
+3. ✅ **Results serialization** — *done*. `inverted_qualia/results.py`:
+   `save_run(results_dir, run_id, config, scores, name=...)` writes one JSON
+   per run (atomic rename) with the config, the full scores, a summary
+   (mean, std, percentile-bootstrap 95% CI over `summarize_scores`'s shape
+   mirroring — works for R1 score arrays, R2a matrices and R2b tables
+   alike), and `environment_info()` (python, package versions, platform,
+   git commit, UTC timestamp). `results/` is committed so the dashboard can
+   serve the files directly.
 4. **Default metric set.** Every score reported in two families:
    - *permutation-invariant*: `v_measure_score`, `adjusted_rand_score`
      ("is the subject internally consistent?")
