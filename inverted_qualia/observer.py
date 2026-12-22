@@ -129,6 +129,7 @@ class Observer:
         file: TextIO | Path | str,
         inversion: Callable | None = None,
         discriminator: Discriminator | None = None,
+        label_policy: str = "relearned",
     ) -> None:
         """
         Args:
@@ -137,23 +138,38 @@ class Observer:
                 and returning a DataFrame. Defaults to no inversion.
             discriminator: the clustering algorithm to discriminate with.
                 Defaults to k-means with as many clusters as Prototypes.
+            label_policy: how the Observer anchors its clusters to Color
+                families. "relearned" (default) derives the Prototypes from
+                the Observer's own experienced colors: naming learned on top
+                of the Inversion -- the possibly-undetectable branch.
+                "fixed" keeps the plain Prototypes: the Observer inherits our
+                naming and reports the family its inverted experience
+                resembles -- the detectable branch. The scrambling control
+                (scramble_qualia) always keeps the plain Prototypes.
         """
         if inversion is not None and not callable(inversion):
             raise TypeError(
                 f"The inversion must be callable, got {type(inversion).__name__}."
             )
+        if label_policy not in {"relearned", "fixed"}:
+            raise ValueError(
+                f"The label policy must be 'relearned' or 'fixed', got {label_policy!r}."
+            )
         self.inversion = inversion
         self.inv_name = getattr(inversion, "__name__", None) if inversion else None
         self.discriminator = discriminator
+        self.label_policy = label_policy
         self.qualia, self.prototypes = self.set_qualia(file, inversion)
         self.set_classification_frames()
 
     @property
     def name(self) -> str:
-        """Identify the Observer by its Inversion and Discriminator."""
+        """Identify the Observer by its Inversion, Discriminator and label policy."""
         base = self.inv_name or "plain"
         if self.discriminator is not None:
-            return f"{base}:{type(self.discriminator).__name__}"
+            base = f"{base}:{type(self.discriminator).__name__}"
+        if self.label_policy == "fixed":
+            base = f"{base}:fixed"
         return base
 
     @property
@@ -178,10 +194,10 @@ class Observer:
     ) -> tuple[pd.DataFrame, pd.DataFrame]:
         """Load the Qualia space, apply the Inversion, and set the Prototypes.
 
-        The Prototypes are derived from the Qualia space the Observer will
-        cluster -- its own experienced colors -- except for Inversions marked
-        with ``anchor_with_plain_prototypes`` (the scrambling control), which
-        keep the plain Prototypes per ADR-0001.
+        The Prototypes follow the label policy: "relearned" derives them from
+        the Observer's own experienced colors, after the Inversion; "fixed"
+        keeps the plain Prototypes, derived before the Inversion. The
+        scrambling control demands the plain Prototypes regardless (ADR-0001).
 
         Args:
             file: file with the color data.
@@ -196,16 +212,15 @@ class Observer:
         if not isinstance(file, Path):
             file = Path(file)
         df_qualia = get_df_qualia(file)
-        if inversion is None:
-            df_prototype = self._derive_prototypes(file, df_qualia)
-        elif getattr(inversion, "anchor_with_plain_prototypes", False):
-            # ADR-0001: a scrambling control keeps the plain Prototypes, so
-            # they are derived before the Qualia space is scrambled
-            df_prototype = self._derive_prototypes(file, df_qualia)
+        anchor_plain = (
+            self.label_policy == "fixed"
+            or getattr(inversion, "anchor_with_plain_prototypes", False)
+        )
+        if not anchor_plain and inversion is not None:
             df_qualia = inversion(df_qualia)
-        else:
+        df_prototype = self._derive_prototypes(file, df_qualia)
+        if anchor_plain and inversion is not None:
             df_qualia = inversion(df_qualia)
-            df_prototype = self._derive_prototypes(file, df_qualia)
         return df_qualia, df_prototype
 
     def _derive_prototypes(
