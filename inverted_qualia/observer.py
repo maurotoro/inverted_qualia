@@ -526,13 +526,20 @@ class Observer:
         self,
         score_metric: str = "v_measure_score",
         n_iter: int = 10,
+        n_jobs: int = -1,
     ) -> list[list[float]]:
         """Repeat the discrimination ``n_iter`` times and return all scores.
 
         The repetition measures the Consistency of the Observer: how much
         its clusterings agree across runs of the same task.
+
+        Args:
+            score_metric: any sklearn.metrics scorer.
+            n_iter: number of repetitions.
+            n_jobs: joblib workers; large frames are pickled per worker, so
+                lower this when memory pressure appears.
         """
-        return Parallel(n_jobs=-1)(
+        return Parallel(n_jobs=n_jobs)(
             delayed(self.cluster_perception)(score_metric=score_metric)
             for _ in tqdm(range(n_iter))
         )
