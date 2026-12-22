@@ -385,6 +385,79 @@ class Observer:
             return [names[x] for x in indexes]
         return indexes
 
+    def _fit_on_train(self, label: list[str]) -> tuple[Callable, np.ndarray]:
+        """Fit the naming model on the train split of one Color space.
+
+        Returns a predictor mapping coordinate arrays to cluster indices,
+        consistent with the fit, and one center per cluster. With the default
+        k-means the centers are the fitted cluster centers; with an injected
+        Discriminator they are recovered as the mean of the train colors
+        assigned to each cluster.
+        """
+        train = self.train.loc[:, label]
+        if self.discriminator is not None:
+            self.discriminator.fit(train.values)
+            train_clusters = self.discriminator.predict(train.values)
+            known = np.unique(train_clusters)
+            centers = np.vstack([
+                train.values[train_clusters == cluster].mean(axis=0)
+                for cluster in known
+            ])
+
+            def predict(X: np.ndarray) -> np.ndarray:
+                preds = self.discriminator.predict(X)
+                if not np.isin(np.unique(preds), known).all():
+                    raise ValueError(
+                        "The Discriminator produced cluster indices that it "
+                        "did not produce on the train colors; transductive "
+                        "discriminators (DBSCAN, Agglomerative) cannot name "
+                        "new colors consistently."
+                    )
+                return preds
+
+            return predict, centers
+        clust = clst.KMeans(
+            n_clusters=self.prototypes.shape[0],
+            n_init=self.prototypes.shape[0],
+        )
+        clust.fit(train.values)
+        return clust.predict, clust.cluster_centers_
+
+    def _discriminate(self, label: list[str]) -> tuple[pd.Index, np.ndarray]:
+        """Discriminate the test colors of one Color space.
+
+        Every cluster is anchored to a Color family through the Prototypes:
+        the family of the nearest Prototype to the cluster center.
+
+        Returns:
+            The anchored family labels, in cluster order, and the predicted
+            cluster index of every test color.
+        """
+        predict, centers = self._fit_on_train(label)
+        prototypes = self.prototypes.loc[:, label]
+        idx_2_ids = pairwise_distances_argmin(centers, prototypes.values)
+        clust_labels = prototypes.iloc[idx_2_ids].index
+        predictions = predict(self.test.loc[:, label].values)
+        return clust_labels, predictions
+
+    def name_colors(self) -> dict[str, pd.Series]:
+        """Name the test stimuli with the Observer's own learned policy.
+
+        Returns:
+            One Series of predicted Color families per Color space, keyed by
+            "rgb", "hsv" and "cie", indexed by the test stimuli. Observers
+            built with the same split_seed name the same stimuli, so their
+            Series compare row by row.
+        """
+        names = {}
+        for label in self._labels:
+            clust_labels, predictions = self._discriminate(label)
+            names["".join(label)] = pd.Series(
+                clust_labels[predictions].values,
+                index=self.test.index,
+            )
+        return names
+
     def cluster_perception(
         self,
         show: bool = False,
@@ -405,45 +478,12 @@ class Observer:
         Returns:
             One score per Color space, in rgb, hsv, cie order.
         """
-        n_colors = self.prototypes.shape[0]
         kwargs_metric = dict(average="weighted") if score_metric == "f1_score" else dict()
         acc_metric = getattr(metrics, score_metric)
         scores = []
         for label in self._labels:
-            train = self.train.loc[:, label]
-            train_l = self.train.loc[:, "color_family"]
-            test = self.test.loc[:, label]
+            clust_labels, predictions = self._discriminate(label)
             test_l = self.test.loc[:, "color_family"]
-            eval_df = self.eval_set.dropna().loc[:, label]
-            eval_l = self.eval_set.dropna().loc[:, "color_family"]
-            prototypes = self.prototypes.loc[:, label]
-            if self.discriminator is not None:
-                self.discriminator.fit(train.values)
-                train_clusters = self.discriminator.predict(train.values)
-                predictions = self.discriminator.predict(test.values)
-                known = np.unique(train_clusters)
-                if not np.isin(np.unique(predictions), known).all():
-                    raise ValueError(
-                        "The Discriminator produced cluster indices on the test "
-                        "colors that it did not produce on the train colors; "
-                        "transductive discriminators (DBSCAN, Agglomerative) "
-                        "cannot name new colors consistently."
-                    )
-                # One center per predicted cluster: the mean of the train
-                # colors assigned to it
-                centers = np.vstack([
-                    train.values[train_clusters == cluster].mean(axis=0)
-                    for cluster in known
-                ])
-                idx_2_ids = pairwise_distances_argmin(centers, prototypes.values)
-            else:
-                clust = clst.KMeans(n_clusters=n_colors, n_init=n_colors)
-                clust.fit(train.values)
-                idx_2_ids = pairwise_distances_argmin(
-                    clust.cluster_centers_, prototypes.values,
-                )
-                predictions = clust.predict(test.values)
-            clust_labels = prototypes.iloc[idx_2_ids].index
             score = acc_metric(
                 test_l.values,
                 clust_labels[predictions].values,
@@ -451,6 +491,11 @@ class Observer:
             )
             scores.append(score)
             if show:
+                train = self.train.loc[:, label]
+                train_l = self.train.loc[:, "color_family"]
+                test = self.test.loc[:, label]
+                eval_df = self.eval_set.dropna().loc[:, label]
+                eval_l = self.eval_set.dropna().loc[:, "color_family"]
                 fig, axs = plt.subplots(3, 1)
                 _ = fig.suptitle("".join(label))
                 pca = PCA(n_components=2)
@@ -506,16 +551,103 @@ def compare_observers(
     return results
 
 
-def compare_qualia_spaces(observers: list[Observer]):
-    """Cross-predict between the Qualia spaces of several Observers.
+# Metrics for comparing Observers, in the two families of experiments/live-runs.md:
+# permutation-invariant (is the subject internally consistent?) and label-aware
+# (does the subject name colors like we do?).
+AGREEMENT_METRICS = (
+    "v_measure_score",
+    "adjusted_rand_score",
+    "f1_score",
+    "accuracy_score",
+)
 
-    Not implemented yet: this will fit the label mapping on one Observer's
-    Qualia space, apply it to the others', and score the agreement -- the
-    undetectability experiment. Tracked in issue #4.
+
+def report_agreement(
+    observers: list[Observer],
+) -> dict[str, dict[str, dict[str, float]]]:
+    """Score how much the Observers agree on the naming of the same stimuli.
+
+    The behavioral undetectability test (R2a in experiments/live-runs.md):
+    every Observer names the shared test stimuli with its own learned policy
+    (see Observer.name_colors), and every ordered pair of label vectors is
+    scored with AGREEMENT_METRICS. The pair "A|B" scores B's naming against
+    A's as reference.
+
+    Observers must be built on the same dataset with the same split_seed --
+    otherwise they are naming different stimuli -- and with distinct names.
+
+    Returns:
+        {space: {"A|B": {metric: score}}}.
     """
-    raise NotImplementedError(
-        "compare_qualia_spaces is the undetectability experiment; see issue #4."
-    )
+    namings: dict[str, dict[str, pd.Series]] = {}
+    for observer in observers:
+        if observer.name in namings:
+            raise ValueError(
+                f"Duplicate Observer name {observer.name!r}; build distinct Observers."
+            )
+        namings[observer.name] = observer.name_colors()
+    agreement: dict[str, dict[str, dict[str, float]]] = {}
+    for label in Observer._labels:
+        space = "".join(label)
+        per_pair: dict[str, dict[str, float]] = {}
+        for a_name in namings:
+            for b_name in namings:
+                if a_name == b_name:
+                    continue
+                a_labels = namings[a_name][space]
+                b_labels = namings[b_name][space]
+                scores = {}
+                for metric in AGREEMENT_METRICS:
+                    fn = getattr(metrics, metric)
+                    kwargs = dict(average="weighted") if metric == "f1_score" else {}
+                    scores[metric] = float(fn(a_labels.values, b_labels.values, **kwargs))
+                per_pair[f"{a_name}|{b_name}"] = scores
+        agreement[space] = per_pair
+    return agreement
+
+
+def transfer_predictions(
+    source: Observer,
+    target: Observer,
+) -> dict[str, dict[str, float]]:
+    """Apply the source Observer's learned naming to the target's experience.
+
+    The representational undetectability test (R2b in experiments/live-runs.md):
+    the source's naming model is fitted on its own train split of each Color
+    space, applied to the target's coordinates of the same test stimuli, and
+    the readout is scored against the stimuli's true Color families with
+    AGREEMENT_METRICS.
+
+    Both Observers must be built on the same dataset with the same
+    split_seed, so they hold the same test stimuli.
+
+    Returns:
+        {space: {metric: score}}.
+    """
+    if source.split_seed is None or source.split_seed != target.split_seed:
+        raise ValueError(
+            "transfer_predictions requires both Observers to share a split_seed."
+        )
+    if not source.test.index.equals(target.test.index):
+        raise ValueError(
+            "Both Observers must hold the same test stimuli "
+            "(same dataset and split_seed)."
+        )
+    transfer: dict[str, dict[str, float]] = {}
+    for label in source._labels:
+        predict, centers = source._fit_on_train(label)
+        prototypes = source.prototypes.loc[:, label]
+        idx_2_ids = pairwise_distances_argmin(centers, prototypes.values)
+        clust_labels = prototypes.iloc[idx_2_ids].index
+        predictions = predict(target.test.loc[:, label].values)
+        test_l = target.test.loc[:, "color_family"]
+        scores = {}
+        for metric in AGREEMENT_METRICS:
+            fn = getattr(metrics, metric)
+            kwargs = dict(average="weighted") if metric == "f1_score" else {}
+            scores[metric] = float(fn(test_l.values, clust_labels[predictions].values, **kwargs))
+        transfer["".join(label)] = scores
+    return transfer
 
 
 if __name__ == "__main__":

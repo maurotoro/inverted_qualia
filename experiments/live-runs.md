@@ -24,15 +24,17 @@ R2 is invalid without these; R1/R3 tolerate them but should have them too.
    Observers built with the same seed hold identical test rows whatever
    their Inversion; `split_seed=None` keeps random splits. One seed per
    experiment, recorded in the results.
-2. **Implement the cross-prediction functions** (replacing the
-   `NotImplementedError` stub in `observer.py`):
-   - `report_agreement(observers)`: each Observer names the shared test
-     stimuli with its own learned policy; pairwise agreement between label
-     vectors, per Color space and metric.
-   - `transfer_predictions(source, target)`: fit the clusterer on the
-     source's train split of a Color space, apply it to the target's
-     coordinates of the same test stimuli, score against the stimuli's true
-     Color families.
+2. ✅ **Cross-prediction functions** — *done*, replacing the
+   `compare_qualia_spaces` stub in `observer.py`:
+   - `Observer.name_colors()`: one Series of predicted Color families per
+     Color space over the shared test stimuli;
+   - `report_agreement(observers)`: pairwise agreement of the label vectors
+     ("A|B" = B's naming scored against A's as reference) — the behavioral
+     test R2a;
+   - `transfer_predictions(source, target)`: the source's fitted naming
+     model applied to the target's coordinates, scored against the true
+     Color families — the representational test R2b;
+   - `AGREEMENT_METRICS`: the default four-metric set (both families).
 3. **Results serialization.** A small writer producing one JSON per run into
    `results/`: config, per-iteration scores, summary (mean, std, bootstrap
    95% CI), seed, package versions, git commit.
