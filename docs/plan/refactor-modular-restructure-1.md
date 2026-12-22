@@ -23,10 +23,10 @@ is code + runs (dashboard/results doc come later as their own plan).
 
 - **REQ-001**: Package layout under `inverted_qualia/`: `data/`, `color_spaces/`, `observers/`, `training/`, `scoring/`, each with `__init__.py`.
 - **REQ-002**: `data/` loads both datasets into Qualia-space DataFrames: `rgb.txt` (index = stimulus name; columns `r,g,b,h,s,v,c,i,e,color_family,light_family`; 573 rows, 9 families) and `satfaces.txt` (RangeIndex + `name` column; 22 families; names with ≤100 samples filtered out). Includes `derive_prototypes(qualia, file)` (by-name rows for rgb; per-family median WITH restored `color_family` column for satfaces).
-- **REQ-003**: `color_spaces/` exposes `Color`, `SPACE_COLUMNS`, `get_hsv_and_cie_from_rgb`, and the six transforms as pure frame→frame functions: `inv_hue`, `inv_sat`, `inv_val`, `rand_hue`, `scramble_qualia`, `scramble_within_family`. No marker attributes.
+- **REQ-003**: `color_spaces/` exposes `Color`, `SPACE_COLUMNS`, `PERCEPTION_SPACE = "cie"` (the space the Observers learn in), `MANIPULATION_SPACE = "hsv"` (the space the Inversions are expressed on), `get_hsv_and_cie_from_rgb`, and the six transforms as pure frame→frame functions: `inv_hue`, `inv_sat`, `inv_val`, `rand_hue`, `scramble_qualia`, `scramble_within_family`. No marker attributes.
 - **REQ-004**: `observers/categorizers.py` defines `Categorizer` (interface: `fit(X, y)`, `predict(X)`, class attr `deterministic`) with three adapters: `LDACategorizer` (`deterministic=True`, sklearn `LinearDiscriminantAnalysis`), `MLPCategorizer` (`StandardScaler` + `MLPClassifier` pipeline, `deterministic=False`), `KMeansCategorizer` (`deterministic=False`; KMeans on X, majority-vote label anchoring per cluster from `y`).
-- **REQ-005**: `observers/observer.py` defines a slim `Observer`: identity (`name` property, `alias`), `qualia`, descriptive `prototypes`, `naming` (dict of fitted Categorizers per space, filled by the Trainer), `train/test/eval_set` (filled by the Trainer). Observer performs NO splitting, fitting, or scoring.
-- **REQ-006**: `training/trainer.py` defines `split_qualia(qualia, prototypes, seed, test_n=25, train_frac=0.9)` as a pure function (same stimuli + same seed ⇒ identical test rows, stratified by `color_family`, prototypes always in train) and `Trainer(observer, split_seed=None, train_size=0)` with `.split()`, `.fit()`, `.predict(space)`, `.score(metrics)`, plus convenience `train_observer(observer, split_seed)`.
+- **REQ-005**: `observers/observer.py` defines a slim `Observer`: identity (`name` property, `alias`), `qualia`, descriptive `prototypes`, `naming` (the fitted Categorizer over the perception space, filled by the Trainer), `train/test/eval_set` (filled by the Trainer). Observer performs NO splitting, fitting, or scoring.
+- **REQ-006**: `training/trainer.py` defines `split_qualia(qualia, prototypes, seed, test_n=25, train_frac=0.9)` as a pure function (same stimuli + same seed ⇒ identical test rows, stratified by `color_family`, prototypes always in train) and `Trainer(observer, split_seed=None, train_size=0)` with `.split()`, `.fit()`, `.predict()`, `.score(metrics)` — one Categorizer per Observer, fitted on the perception-space (CIELAB) columns of the Observer's own spectrum — plus convenience `train_observer(observer, split_seed)`.
 - **REQ-007**: Labels are fixed and shared; the label-policy axis is removed everywhere. Prototypes play no role in naming.
 - **REQ-008**: `scoring/metrics.py` exposes `INVARIANT_METRICS = ("v_measure_score", "adjusted_rand_score")`, `LABEL_AWARE_METRICS = ("f1_score", "accuracy_score")`, `AGREEMENT_METRICS`, `score(y_true, y_pred, metric)`, `summarize_scores` (deterministic percentile-bootstrap 95% CI). `scoring/comparison.py` exposes `report_agreement`, `transfer_predictions` (guards: shared `split_seed`, identical test stimuli), `compare_observers`. `scoring/results.py` moves `save_run`/`environment_info` unchanged.
 - **REQ-009**: `inverted_qualia/__init__.py` re-exports the public API for all five packages.
@@ -34,7 +34,7 @@ is code + runs (dashboard/results doc come later as their own plan).
 - **REQ-011**: Experiment scripts re-pointed to the new API: R1 runs `n_iter=1` for deterministic categorizers; R2 builds one plain twin per categorizer (noise floor) and transfers within categorizer; R3 unchanged logic, new imports.
 - **REQ-012**: Legacy modules (`inverted_qualia/color_spaces.py`, `inverted_qualia/observer.py`, `inverted_qualia/results.py`) deleted after migration; git history preserves them.
 - **CON-001**: Python 3.14 venv at `.venv`; no new dependencies (LDA/MLP/KMeans/metrics all ship in scikit-learn, already in `pyproject.toml`).
-- **CON-002**: The results JSON schema is unchanged; existing committed `results/` files stay valid.
+- **CON-002**: Results schema v2: the per-space nesting is removed — Observers learn in the perception space only, so scores are flat per metric (the clustering-era v1 results remain in git history).
 - **CON-003**: The pandas-3 `read_csv_rgb` fix (`stack().dropna()`) is preserved in the migration.
 - **CON-004**: Experiment structure and seed convention stay: R1/R2/R3, `SEED = 20261222`.
 - **CON-005**: Scramble semantics unchanged: global scramble destroys the (coordinate → label) pairing; within-family scramble preserves it exactly.
@@ -89,7 +89,7 @@ is code + runs (dashboard/results doc come later as their own plan).
 | TASK-021 | Update `experiments/run_common.py`: matrix = 3 categorizers × 7 inversions, `build_observers(dataset, seed, only, categorizers)`, `SEED`, `SPACE_COLUMNS` re-export | | |
 | TASK-022 | Update `experiments/run_R1_consistency.py`: `n_iter=1` for deterministic categorizers; config records categorizer; slug includes it | | |
 | TASK-023 | Update `experiments/run_R2_crosspred.py`: one plain twin per categorizer (noise floor), transfers within categorizer, config records categorizer | | |
-| TASK-024 | Update `experiments/run_R3_crossspace.py`: new imports; default exploratory set = `plain:LDA`, `inv_hue:LDA`, `scramble_within_family:LDA` | | |
+| TASK-024 | Retire `experiments/run_R3_crossspace.py` — cross-space transfer has no object under the single perception space; a perception-space robustness arm (rerunning with `PERCEPTION_SPACE` = rgb/hsv) is optional later | | |
 | TASK-025 | rgb smoke: R1 (`--n-iter 3`) + R2 + R3 into a scratch results dir; all outputs valid JSON; commit | | |
 
 ### Implementation Phase 4
@@ -99,7 +99,7 @@ is code + runs (dashboard/results doc come later as their own plan).
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
 | TASK-026 | rgb batch: R1 (200 iters stochastic / 1 deterministic), R2, R3 → `results/`, commit | | |
-| TASK-027 | satfaces batch: R1 (subsampled 20k, 100 iters), R2 scoped (`--only plain,inv_hue,scramble`), R3 both; commit | | |
+| TASK-027 | satfaces batch: R1 (subsampled 20k, 100 iters), R2 scoped (`--only plain,inv_hue,scramble`); commit | | |
 | TASK-028 | Draft the R4 verdict table (accuracy parity + agreement vs floor, per categorizer) into `experiments/live-runs.md` §9 successor; close issue #4 follow-up comment | | |
 
 ## 3. Alternatives
@@ -137,7 +137,7 @@ is code + runs (dashboard/results doc come later as their own plan).
 - **TEST-003**: `split_qualia`: same seed + same stimuli ⇒ identical train/test/eval across observers; prototypes present in train.
 - **TEST-004**: Trainer lifecycle: `Observer.name_colors()` before training raises `RuntimeError`; after training, Series indexed by the test stimuli.
 - **TEST-005**: `LDACategorizer.deterministic` — two fits produce identical predictions.
-- **TEST-006**: Affine equivariance: hsv-space naming agreement between plain-LDA and `inv_hue`-LDA observers ≥ 0.99 (tolerance for floating point).
+- **TEST-006**: Two-space design: the Observers learn in CIELAB only; the hsv equivariance shortcut is retired — the hue-inversion naming gap in CIELAB is measured (reported, not gated), while the exact gates remain the scramble control (≈ chance) and within-family accuracy parity (|Δ| ≤ 0.05).
 - **TEST-007**: Within-family + LDA: naming agreement with plain ≥ 0.99 (the pairing is preserved, so the learned categorizer is the same).
 - **TEST-008**: Scoring: `report_agreement` symmetric pairs; duplicate-name and transfer guards raise `ValueError`; `summarize_scores` deterministic with CI containing the mean; `save_run` round-trips in a tmp dir with git commit recorded.
 - **TEST-009**: Full `pytest` suite green on `.venv` (Python 3.14.6).

@@ -2,10 +2,15 @@
 
 An Observer is a subject with one Qualia space: the colors it experiences
 (the dataset frame, transformed by its Inversion when it has one), the fixed
-shared labels attached to each stimulus, and -- once trained -- one learned
-naming model (a Categorizer) per Color space. The Observer holds state; the
-behavior lives in :mod:`inverted_qualia.training` (training) and
-:mod:`inverted_qualia.scoring` (evaluation).
+shared labels attached to each stimulus, and -- once trained -- its learned
+naming model: a Categorizer over the perception space (CIELAB). The Observer
+holds state; the behavior lives in :mod:`inverted_qualia.training` (training)
+and :mod:`inverted_qualia.scoring` (evaluation).
+
+Space roles (see :mod:`inverted_qualia.color_spaces`): Inversions are
+expressed on the manipulation space (HSV); the Observer's discrimination and
+learning happen in the perception space (CIELAB); rgb is the datasets'
+storage format.
 """
 
 from __future__ import annotations
@@ -18,7 +23,7 @@ import numpy as np
 import pandas as pd
 from sklearn.decomposition import PCA
 
-from inverted_qualia.color_spaces import SPACE_COLUMNS
+from inverted_qualia.color_spaces import PERCEPTION_SPACE, SPACE_COLUMNS
 from inverted_qualia.data import derive_prototypes, get_df_qualia
 from inverted_qualia.observers.categorizers import Categorizer, LDACategorizer
 
@@ -30,8 +35,8 @@ class Observer:
         file: file with the color data (rgb.txt or satfaces.txt format).
         inversion: an Inversion of the Qualia space; any callable taking and
             returning a DataFrame. Defaults to no inversion.
-        categorizer: the naming-model template; the Trainer spawns one fresh
-            categorizer per Color space from it. Defaults to LDA.
+        categorizer: the naming-model template; the Trainer spawns one
+            categorizer for the perception space from it. Defaults to LDA.
         alias: display name overriding the derived one; lets a second plain
             Observer enter an agreement matrix as its own entry (the
             behavioral noise floor).
@@ -55,7 +60,7 @@ class Observer:
         self.alias = alias
         self.split_seed: int | None = None  # recorded by the Trainer
         self.qualia, self.prototypes = self._load()
-        self.naming: dict[str, Categorizer] = {}
+        self.naming: Categorizer | None = None  # fitted by the Trainer
         self.train: pd.DataFrame | None = None
         self.test: pd.DataFrame | None = None
         self.eval_set: pd.DataFrame | None = None
@@ -78,19 +83,19 @@ class Observer:
     @property
     def is_trained(self) -> bool:
         """Whether the Trainer has split this Observer and fitted its naming."""
-        return (
-            self.test is not None
-            and set(self.naming) >= set(SPACE_COLUMNS)
-        )
+        return self.test is not None and self.naming is not None
 
-    def name_colors(self) -> dict[str, pd.Series]:
-        """Name the test stimuli with the learned naming model of each Color space.
+    def name_colors(self) -> pd.Series:
+        """Name the test stimuli with the learned naming model.
+
+        The Observer perceives in the perception space (CIELAB): the
+        predictions are the categorizer's labels for the CIELAB coordinates
+        of the test stimuli, as the Observer experiences them.
 
         Returns:
-            One Series of predicted Color families per Color space, keyed by
-            "rgb", "hsv" and "cie", indexed by the test stimuli. Observers
-            trained with the same split seed name the same stimuli, so their
-            Series compare row by row.
+            One Series of predicted Color families, indexed by the test
+            stimuli. Observers trained with the same split seed name the
+            same stimuli, so their Series compare row by row.
 
         Raises:
             RuntimeError: If the Observer has not been trained yet.
@@ -100,11 +105,9 @@ class Observer:
                 "The Observer has not been trained yet; use a Trainer "
                 "(inverted_qualia.training) before naming colors."
             )
-        names = {}
-        for space, cols in SPACE_COLUMNS.items():
-            predictions = self.naming[space].predict(self.test.loc[:, cols].values)
-            names[space] = pd.Series(predictions, index=self.test.index)
-        return names
+        cols = SPACE_COLUMNS[PERCEPTION_SPACE]
+        predictions = self.naming.predict(self.test.loc[:, cols].values)
+        return pd.Series(predictions, index=self.test.index)
 
     def plot_qualia_3d(self, subsamp: int = 300) -> tuple[plt.Figure, np.ndarray]:
         """Plot a sample of the Qualia space in 3D, one panel per Color space."""

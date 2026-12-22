@@ -9,12 +9,16 @@ from inverted_qualia.color_spaces.inversions import (
     scramble_within_family,
 )
 from inverted_qualia.color_spaces.spaces import (
+    MANIPULATION_SPACE,
+    PERCEPTION_SPACE,
     SPACE_COLUMNS,
     Color,
     get_hsv_and_cie_from_rgb,
 )
 
 __all__ = [
+    "MANIPULATION_SPACE",
+    "PERCEPTION_SPACE",
     "SPACE_COLUMNS",
     "Color",
     "get_hsv_and_cie_from_rgb",

@@ -19,11 +19,11 @@ The property of an **Inversion** that leaves no measurable trace in an **Observe
 ### The modelled observer
 
 **Observer**:
-The modelled subject: an agent that learns to assign **Color families** to the colors of its **Qualia space** -- one **Categorizer** per **Color space**, trained on its own spectrum -- and can name new colors. One observer has exactly one Qualia space.
+The modelled subject: an agent that learns to assign **Color families** to the colors of its **Qualia space** -- a **Categorizer** over the perception space (CIELAB), trained on its own spectrum -- and can name new colors. One observer has exactly one Qualia space.
 _Avoid_: perceiver, subject
 
 **Categorizer**:
-The learned naming model of an **Observer**, one per **Color space**: a supervised mapping from experienced coordinates to **Color families**. The implemented kinds: LDA and an MLP, plus a k-means clustering variant kept for comparison.
+The learned naming model of an **Observer**: a supervised mapping from the Observer's perception-space (CIELAB) coordinates to **Color families**. The implemented kinds: LDA and an MLP, plus a k-means clustering variant kept for comparison.
 
 **Learned categorization**:
 The modeling stance that naming a color is applying a learned mapping from experienced coordinates to **Color families**; the mapping is trained on the Observer's own spectrum against the fixed, shared labels.
@@ -35,7 +35,7 @@ The agreement of an **Observer's** naming across repeated trainings of the same 
 ### Colors and spaces
 
 **Color space**:
-A coordinate system for colors. This project uses three: **RGB**, **HSV**, and **CIELAB**.
+A coordinate system for colors. This project uses three: **RGB**, **HSV**, and **CIELAB** — with fixed roles: the **Inversions** are expressed on HSV (the manipulation space), the Observer's discrimination and learning happen in CIELAB (the perception space), and RGB is the datasets' storage format.
 
 **Qualia space**:
 Colors as an **Observer** experiences them: a **Color space** after that observer's **Inversion** has been applied.

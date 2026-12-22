@@ -23,11 +23,14 @@ spectrum with fixed labels was always the intended model. ADR-0001 is retired
 
 ## Consequences
 
-- Affine Inversions (the HSV channel reflections) are provably undetectable
-  for linear categorizers within the inverted space: the learned LDA is the
-  reflected plain LDA (verified to agreement 1.000). The empirical
-  detectability question moves to the nonlinear induced maps (rgb, CIELAB)
-  and to categorizer capacity (LDA vs MLP).
+- Space roles are fixed by design: Inversions are expressed on the
+  manipulation space (HSV); Observers learn in the perception space
+  (CIELAB); rgb is the datasets' storage format. The HSV channel reflections
+  are affine in HSV, but their image in CIELAB is a nonlinear warp of the
+  perceptual cloud -- the exact equivariance shortcut of the earlier
+  per-space design disappears, and the detectability of the channel
+  inversions for linear versus nonlinear categorizers in CIELAB becomes the
+  central empirical question.
 - The global scramble destroys the coordinate-to-label pairing: every
   categorizer learns chance-level naming (verified at exactly chance), so the
   control is detected by construction.

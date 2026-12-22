@@ -1,10 +1,11 @@
-"""Training: give an Observer its naming models, scikit-style.
+"""Training: give an Observer its naming model, scikit-style.
 
 The Trainer owns the split -- a pure function of the stimuli and the seed, so
 every Observer trained with the same seed holds the same test stimuli,
 however different their experienced coordinates are -- and fits one fresh
-Categorizer per Color space on the Observer's own spectrum: (own coordinates
-of the train stimuli) → (the fixed, shared Color-family labels).
+Categorizer on the Observer's own spectrum, in the perception space (CIELAB):
+(own CIELAB coordinates of the train stimuli) → (the fixed, shared
+Color-family labels).
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from inverted_qualia.color_spaces import SPACE_COLUMNS
+from inverted_qualia.color_spaces import PERCEPTION_SPACE, SPACE_COLUMNS
 from inverted_qualia.observers import Observer
 from inverted_qualia.scoring.metrics import AGREEMENT_METRICS, score
 
@@ -73,12 +74,13 @@ def subsample_train(
 
 
 class Trainer:
-    """Split an Observer's Qualia space and fit its naming models.
+    """Split an Observer's Qualia space and fit its naming model.
 
     Scikit-style lifecycle: ``Trainer(observer, split_seed).fit()``. A fresh
-    Categorizer -- spawned from the Observer's template -- is fitted per
-    Color space on the train stimuli of that space, against the fixed shared
-    Color-family labels; the fitted models are stored on ``observer.naming``.
+    Categorizer -- spawned from the Observer's template -- is fitted on the
+    train stimuli's perception-space (CIELAB) coordinates, against the fixed
+    shared Color-family labels; the fitted model is stored on
+    ``observer.naming``.
     """
 
     def __init__(self, observer: Observer, split_seed: int | None = None, train_size: int = 0) -> None:
@@ -108,38 +110,29 @@ class Trainer:
         return self
 
     def fit(self) -> "Trainer":
-        """Fit one fresh Categorizer per Color space on the Observer's own spectrum."""
+        """Fit one fresh Categorizer on the Observer's own spectrum, in the perception space."""
         if self.observer.test is None:
             self.split()
-        for space, cols in SPACE_COLUMNS.items():
-            categorizer = self.observer.categorizer.spawn()
-            categorizer.fit(
-                self.observer.train.loc[:, cols].values,
-                self.observer.train["color_family"].values,
-            )
-            self.observer.naming[space] = categorizer
+        cols = SPACE_COLUMNS[PERCEPTION_SPACE]
+        categorizer = self.observer.categorizer.spawn()
+        categorizer.fit(
+            self.observer.train.loc[:, cols].values,
+            self.observer.train["color_family"].values,
+        )
+        self.observer.naming = categorizer
         return self
 
-    def predict(self, space: str) -> pd.Series:
-        """Name the test stimuli with the naming model of one Color space."""
-        predictions = self.observer.naming[space].predict(
-            self.observer.test.loc[:, SPACE_COLUMNS[space]].values
-        )
+    def predict(self) -> pd.Series:
+        """Name the test stimuli with the learned naming model."""
+        cols = SPACE_COLUMNS[PERCEPTION_SPACE]
+        predictions = self.observer.naming.predict(self.observer.test.loc[:, cols].values)
         return pd.Series(predictions, index=self.observer.test.index)
 
-    def score(self, metrics=AGREEMENT_METRICS) -> dict[str, dict[str, float]]:
-        """Score the naming of the test stimuli, per Color space and metric."""
-        return {
-            space: {
-                metric: score(
-                    self.observer.test["color_family"].values,
-                    self.predict(space).values,
-                    metric,
-                )
-                for metric in metrics
-            }
-            for space in SPACE_COLUMNS
-        }
+    def score(self, metrics=AGREEMENT_METRICS) -> dict[str, float]:
+        """Score the naming of the test stimuli, per metric."""
+        y_true = self.observer.test["color_family"].values
+        y_pred = self.predict().values
+        return {metric: score(y_true, y_pred, metric) for metric in metrics}
 
 
 def train_observer(

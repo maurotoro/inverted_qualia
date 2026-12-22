@@ -19,6 +19,12 @@ SPACE_COLUMNS = {
     "cie": ["c", "i", "e"],
 }
 
+# The two functional spaces of the experiment: Inversions are expressed on the
+# manipulation space; the Observer's discrimination and learning happen in the
+# perception space (perceptually uniform). rgb is the datasets' storage format.
+MANIPULATION_SPACE = "hsv"
+PERCEPTION_SPACE = "cie"
+
 
 @dataclass
 class Color:
