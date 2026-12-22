@@ -1,4 +1,4 @@
-"""Serialize experiment runs into ``results/`` as JSON.
+"""Record experiment runs: one JSON file per run into ``results/``.
 
 The writers back ``experiments/live-runs.md``: one JSON file per run holding
 the run config, the full score arrays, a summary (mean, std, bootstrap 95%
@@ -18,7 +18,7 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
-import numpy as np
+from inverted_qualia.scoring.metrics import summarize_scores
 
 _LIBS = (
     "numpy",
@@ -65,44 +65,6 @@ def environment_info() -> dict[str, Any]:
     }
 
 
-def summarize_scores(scores: dict, bootstrap: int = 2000, rng_seed: int = 0) -> dict:
-    """Mirror the score structure, replacing lists of numbers with summaries.
-
-    Numbers pass through unchanged; every list (or array) of numbers becomes
-    ``{n, mean, std, ci95}``, where ``ci95`` is a percentile bootstrap
-    confidence interval. The summary has the same nesting as ``scores``, so
-    any run shape -- R1 score arrays, R2a agreement matrices, R2b transfer
-    tables -- is summarized uniformly.
-    """
-    rng = np.random.default_rng(rng_seed)
-    return _summarize(scores, bootstrap, rng)
-
-
-def _summarize(node: Any, bootstrap: int, rng: np.random.Generator) -> Any:
-    if isinstance(node, dict):
-        return {key: _summarize(value, bootstrap, rng) for key, value in node.items()}
-    if isinstance(node, (list, tuple, np.ndarray)):
-        arr = np.asarray(node, dtype=float)
-        if arr.size == 0:
-            return {"n": 0, "mean": None, "std": None, "ci95": None}
-        summary = {
-            "n": int(arr.size),
-            "mean": float(arr.mean()),
-            "std": float(arr.std(ddof=1)) if arr.size > 1 else 0.0,
-        }
-        if bootstrap and arr.size > 1:
-            index = rng.integers(0, arr.size, size=(bootstrap, arr.size))
-            means = arr[index].mean(axis=1)
-            lo, hi = np.percentile(means, [2.5, 97.5])
-            summary["ci95"] = [float(lo), float(hi)]
-        else:
-            summary["ci95"] = [summary["mean"], summary["mean"]]
-        return summary
-    if isinstance(node, np.generic):
-        return node.item()
-    return node
-
-
 def save_run(
     results_dir: Path | str,
     run_id: str,
@@ -116,8 +78,8 @@ def save_run(
     Args:
         results_dir: destination folder, created if missing.
         run_id: the run family, e.g. "R1" or "R2a" (experiments/live-runs.md).
-        config: the run configuration (dataset, inversion, label_policy,
-            discriminator, split_seed, n_iter, ...).
+        config: the run configuration (dataset, observer, categorizer,
+            split_seed, n_iter, ...).
         scores: the scores; dicts nest freely, lists of numbers are
             summarized, numbers pass through.
         name: file slug; the file is ``{run_id}__{name}.json``, or

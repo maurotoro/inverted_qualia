@@ -1,6 +1,6 @@
 # Inverted Qualia
 
-A computational take on the [inverted qualia thought experiment](https://plato.stanford.edu/entries/qualia-inverted/): we model **Observers** that name colors by discriminating clusters in **Color spaces**, apply **Inversions** to their **Qualia spaces**, and test whether the inversion is detectable from behavior alone.
+A computational take on the [inverted qualia thought experiment](https://plato.stanford.edu/entries/qualia-inverted/): we model **Observers** that learn to name the colors of their **Qualia spaces** with fixed, shared labels, apply **Inversions** to those spaces, and test whether the inversion leaves a trace in the naming.
 
 ## Language
 
@@ -14,19 +14,23 @@ The thought experiment that two physically identical **Observers** can have oppo
 _Avoid_: inverted spectrum
 
 **Undetectability**:
-The property of an **Inversion** whose effects cannot be recovered from an **Observer's** naming behavior. The central question of the project.
+The property of an **Inversion** that leaves no measurable trace in an **Observer's** naming: test-accuracy parity with the plain Observer, and naming agreement at the plain-twin noise floor. The central question of the project.
 
 ### The modelled observer
 
 **Observer**:
-The modelled subject: an agent that discriminates colors into **Color families** and can name new colors. One observer has exactly one **Qualia space**.
+The modelled subject: an agent that learns to assign **Color families** to the colors of its **Qualia space** -- one **Categorizer** per **Color space**, trained on its own spectrum -- and can name new colors. One observer has exactly one Qualia space.
 _Avoid_: perceiver, subject
 
-**Perception as discrimination**:
-The modeling stance that perceiving is consistently grouping similar colors under one label; operationalized as clustering within each **Color space**.
+**Categorizer**:
+The learned naming model of an **Observer**, one per **Color space**: a supervised mapping from experienced coordinates to **Color families**. The implemented kinds: LDA and an MLP, plus a k-means clustering variant kept for comparison.
+
+**Learned categorization**:
+The modeling stance that naming a color is applying a learned mapping from experienced coordinates to **Color families**; the mapping is trained on the Observer's own spectrum against the fixed, shared labels.
+_Avoid_: perception as discrimination
 
 **Consistency**:
-The agreement of an **Observer's** clusterings across repeated runs of the same task.
+The agreement of an **Observer's** naming across repeated trainings of the same task.
 
 ### Colors and spaces
 
@@ -37,7 +41,7 @@ A coordinate system for colors. This project uses three: **RGB**, **HSV**, and *
 Colors as an **Observer** experiences them: a **Color space** after that observer's **Inversion** has been applied.
 
 **Inversion**:
-A transformation of a **Qualia space** modelling an inverted-experience scenario: reflecting one HSV channel (hue, saturation, or value) or scrambling the experienced colors — globally (the detection control, kept anchored to the plain Prototypes) or within each **Color family** (the undetectability candidate). See `docs/adr/0001-inversion-semantics-and-label-policy.md`.
+A transformation of a **Qualia space** modelling an inverted-experience scenario: reflecting one HSV channel (hue, saturation, or value), reassigning hues, or scrambling the experienced colors — globally (the control: it destroys the coordinate-to-label pairing) or within each **Color family** (it preserves the pairing over the whole dataset). See `docs/adr/0002-supervised-categorization.md`.
 
 **Color name**:
 An empirically collected color label from the XKCD color survey (e.g. "cloudy blue"), paired with an RGB value.
@@ -50,7 +54,7 @@ _Avoid_: class, category
 One of the lightness modifiers found in **Color names** — bright, dark, light, pale.
 
 **Prototype**:
-The representative color of a **Color family** used to anchor cluster labels: the color whose name equals the family (rgb dataset), or the per-family median (satfaces dataset).
+The representative color of a **Color family**, used for description and plots; it plays no role in naming. For the rgb dataset it is the color whose name equals the family; for the satfaces dataset, the per-family median.
 _Avoid_: centroid, exemplar
 
 ### Data

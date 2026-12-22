@@ -3,7 +3,7 @@ goal: Restructure inverted_qualia into pipeline-stage packages with supervised c
 version: 1.0
 date_created: 2026-12-22
 owner: Mauricio Toro Espejo
-status: 'Planned'
+status: 'In progress'
 tags: [architecture, refactor, migration, testing]
 ---
 
@@ -52,20 +52,20 @@ is code + runs (dashboard/results doc come later as their own plan).
 
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
-| TASK-001 | Create package skeletons `inverted_qualia/{data,color_spaces,observers,training,scoring}/__init__.py` (empty re-export stubs) | | |
-| TASK-002 | Implement `data/loaders.py`: move `get_df_qualia`, `read_csv_rgb` (with the pandas-3 fix), `read_csv_satfaces` unchanged from `color_spaces.py` | | |
-| TASK-003 | Implement `data/prototypes.py`: `derive_prototypes(qualia, file)` — by-name rows for rgb; per-family median with restored `color_family` column for satfaces | | |
-| TASK-004 | Implement `color_spaces/spaces.py`: `Color`, `SPACE_COLUMNS`, `get_hsv_and_cie_from_rgb` | | |
-| TASK-005 | Implement `color_spaces/inversions.py`: the six transforms with updated docstrings (new semantics; marker attribute removed) | | |
-| TASK-006 | Implement `observers/categorizers.py`: `Categorizer` interface + `LDACategorizer`, `MLPCategorizer`, `KMeansCategorizer` | | |
-| TASK-007 | Implement `observers/observer.py`: slim `Observer` (no split/fit/score logic; `name_colors` raises before training) | | |
-| TASK-008 | Implement `training/trainer.py`: `split_qualia`, `Trainer`, `train_observer` | | |
-| TASK-009 | Implement `scoring/metrics.py`: metric families, `score`, `summarize_scores` | | |
-| TASK-010 | Implement `scoring/comparison.py`: `report_agreement`, `transfer_predictions`, `compare_observers` | | |
-| TASK-011 | Implement `scoring/results.py`: move `save_run`, `environment_info` unchanged | | |
-| TASK-012 | Rewrite `inverted_qualia/__init__.py` as the public API re-exporting all five packages | | |
-| TASK-013 | Delete legacy modules: `inverted_qualia/color_spaces.py`, `inverted_qualia/observer.py`, `inverted_qualia/results.py` | | |
-| TASK-014 | Docs: write `docs/adr/0002-supervised-categorization.md`, delete `docs/adr/0001-inversion-semantics-and-label-policy.md`, update `GLOSSARY.md` (Observer, Categorizer, Learned categorization, Prototype descriptive, Undetectability criterion) | | |
+| TASK-001 | Create package skeletons `inverted_qualia/{data,color_spaces,observers,training,scoring}/__init__.py` (empty re-export stubs) | ✅ | 2026-12-22 |
+| TASK-002 | Implement `data/loaders.py`: move `get_df_qualia`, `read_csv_rgb` (with the pandas-3 fix), `read_csv_satfaces` unchanged from `color_spaces.py` | ✅ | 2026-12-22 |
+| TASK-003 | Implement `data/prototypes.py`: `derive_prototypes(qualia, file)` — by-name rows for rgb; per-family median with restored `color_family` column for satfaces | ✅ | 2026-12-22 |
+| TASK-004 | Implement `color_spaces/spaces.py`: `Color`, `SPACE_COLUMNS`, `get_hsv_and_cie_from_rgb` | ✅ | 2026-12-22 |
+| TASK-005 | Implement `color_spaces/inversions.py`: the six transforms with updated docstrings (new semantics; marker attribute removed) | ✅ | 2026-12-22 |
+| TASK-006 | Implement `observers/categorizers.py`: `Categorizer` interface + `LDACategorizer`, `MLPCategorizer`, `KMeansCategorizer` | ✅ | 2026-12-22 |
+| TASK-007 | Implement `observers/observer.py`: slim `Observer` (no split/fit/score logic; `name_colors` raises before training) | ✅ | 2026-12-22 |
+| TASK-008 | Implement `training/trainer.py`: `split_qualia`, `Trainer`, `train_observer` | ✅ | 2026-12-22 |
+| TASK-009 | Implement `scoring/metrics.py`: metric families, `score`, `summarize_scores` | ✅ | 2026-12-22 |
+| TASK-010 | Implement `scoring/comparison.py`: `report_agreement`, `transfer_predictions`, `compare_observers` | ✅ | 2026-12-22 |
+| TASK-011 | Implement `scoring/results.py`: move `save_run`, `environment_info` unchanged | ✅ | 2026-12-22 |
+| TASK-012 | Rewrite `inverted_qualia/__init__.py` as the public API re-exporting all five packages | ✅ | 2026-12-22 |
+| TASK-013 | Delete legacy modules: `inverted_qualia/color_spaces.py`, `inverted_qualia/observer.py`, `inverted_qualia/results.py` | ✅ | 2026-12-22 |
+| TASK-014 | Docs: write `docs/adr/0002-supervised-categorization.md`, delete `docs/adr/0001-inversion-semantics-and-label-policy.md`, update `GLOSSARY.md` (Observer, Categorizer, Learned categorization, Prototype descriptive, Undetectability criterion) | ✅ | 2026-12-22 |
 
 ### Implementation Phase 2
 
@@ -76,7 +76,7 @@ is code + runs (dashboard/results doc come later as their own plan).
 | TASK-015 | `tests/test_data.py`: loader shapes/columns/families for both datasets; prototype derivation (satfaces medians carry `color_family`) | | |
 | TASK-016 | `tests/test_color_spaces.py`: channel reflections keep values in range and coherent; within-family scramble preserves the (coordinate → label) pairing exactly; global scramble destroys it | | |
 | TASK-017 | `tests/test_training.py`: split identity across observers with the same seed; prototypes always in train; Trainer lifecycle (predict before fit raises) | | |
-| TASK-018 | `tests/test_observers.py`: LDA determinism (two fits, identical predictions); affine equivariance of LDA under `inv_hue` in hsv space (naming agreement ≥ 0.99); within-family + LDA naming agreement ≥ 0.99 with plain | | |
+| TASK-018 | `tests/test_observers.py`: LDA determinism (two fits, identical predictions); affine equivariance of LDA under `inv_hue` in hsv space (naming agreement ≥ 0.99); within-family + LDA: accuracy parity with plain (&#124;Δ&#124; ≤ 0.05) — the naming-agreement drop vs the twin floor is the training-sample decoupling signature (measured, not gated) | | |
 | TASK-019 | `tests/test_scoring.py`: metric-family contents; agreement symmetry; summarize determinism and CI ⊇ mean; save_run round-trip in tmp dir; comparison guards (duplicate names, seed/dataset mismatch) | | |
 | TASK-020 | Run full pytest suite green; fix anything surfaced | | |
 
