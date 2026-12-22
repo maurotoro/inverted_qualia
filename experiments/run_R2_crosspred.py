@@ -1,27 +1,37 @@
 """R2: cross-Observer prediction, the undetectability tests (live-runs.md, section 3).
 
 R2a -- behavioral: every Observer names the same test stimuli with its own
-learned policy; all ordered pairs of label vectors are scored with both
-metric families. Undetectable <=> agreement indistinguishable from the
-plain<->plain band, in BOTH families.
+learned naming model; all ordered pairs are scored with both metric
+families. Undetectable <=> agreement at the noise floor in both families.
 
 R2b -- representational: the plain Observer's fitted naming model is applied
-to each inverted Observer's coordinates of the same stimuli.
+to each inverted Observer's CIELAB coordinates of the same stimuli. The
+confusion structure of that readout encodes the Inversion (measured: the hue
+reflection reads as a green<->blue swap with red fixed; the half-turn shift
+reads as the complement mapping, at chance-level accuracy).
+
+One plain twin per categorizer provides the noise floor.
 
 Examples:
     python experiments/run_R2_crosspred.py --dataset rgb
     python experiments/run_R2_crosspred.py --dataset satfaces \
-        --only plain,inv_hue,scramble
+        --only plain,inv_hue,shift_hue,scramble
 """
 import argparse
 from pathlib import Path
 
-from inverted_qualia import Observer, report_agreement, save_run, transfer_predictions
+from inverted_qualia import Observer, Trainer, report_agreement, save_run, transfer_predictions
 
-from run_common import DATASETS, SEED, build_observers, subsample_train
+from run_common import (
+    CATEGORIZERS,
+    DATASETS,
+    INVERSIONS,
+    INVERSION_PARAMS,
+    SEED,
+)
 
-# The scoped satfaces matrix of live-runs.md section 3: the key Observers only
-SATFACES_ONLY = ["plain", "inv_hue", "scramble"]
+# The scoped satfaces matrix: the key Observers only
+SATFACES_ONLY = ["plain", "inv_hue", "shift_hue", "scramble"]
 
 
 def run_r2(
@@ -29,54 +39,84 @@ def run_r2(
     seed: int,
     results_dir: Path,
     only: list[str] | None,
-    train_size: int = 0,
+    categorizers: list[str],
+    train_size: int,
 ) -> None:
-    observers = build_observers(dataset, seed=seed, only=only)
-    if train_size:
-        for observer in observers:
-            subsample_train(observer, train_size, seed=seed)
-    names = [o.name for o in observers]
-    if "plain" not in names:
-        plain_alone = Observer(DATASETS[dataset], split_seed=seed)
-        if train_size:
-            subsample_train(plain_alone, train_size, seed=seed)
-        observers.insert(0, plain_alone)
+    observers = []
+    for cat_name in categorizers:
+        for inv_name, inversion in INVERSIONS.items():
+            observer = Observer(
+                DATASETS[dataset],
+                inversion=inversion,
+                categorizer=CATEGORIZERS[cat_name](),
+            )
+            if only and not any(pattern in observer.name for pattern in only):
+                continue
+            Trainer(observer, split_seed=seed, train_size=train_size).fit()
+            observers.append(observer)
+    names = {o.name for o in observers}
+    for cat_name in categorizers:
+        plain_name = f"plain:{cat_name}"
+        if plain_name not in names:  # the plain Observer anchors every comparison
+            plain = Observer(DATASETS[dataset], categorizer=CATEGORIZERS[cat_name]())
+            Trainer(plain, split_seed=seed, train_size=train_size).fit()
+            observers.append(plain)
     print(f"R2 {dataset}: {len(observers)} observers, train_size={train_size or 'full'}")
 
-    # A second plain Observer gives the behavioral noise floor: how much two
-    # identical Observers disagree through k-means chance alone. It joins the
-    # agreement matrix under its own alias, and serves as the transfer baseline.
-    twin = Observer(DATASETS[dataset], split_seed=seed, alias="plain_twin")
-    if train_size:
-        subsample_train(twin, train_size, seed=seed)
+    # One plain twin per categorizer: the behavioral noise floor
+    twins = []
+    for cat_name in categorizers:
+        twin = Observer(
+            DATASETS[dataset],
+            categorizer=CATEGORIZERS[cat_name](),
+            alias=f"plain_twin:{cat_name}",
+        )
+        Trainer(twin, split_seed=seed, train_size=train_size).fit()
+        twins.append(twin)
 
     # R2a -- behavioral agreement between all ordered pairs
-    agreement = report_agreement(observers + [twin])
+    agreement = report_agreement(observers + twins)
     path = save_run(
         results_dir, "R2a",
-        {"dataset": dataset, "split_seed": seed, "observers": [o.name for o in observers]},
+        {
+            "dataset": dataset,
+            "split_seed": seed,
+            "train_size": train_size,
+            "observers": [o.name for o in observers + twins],
+            "inversion_params": INVERSION_PARAMS,
+        },
         agreement,
         name=f"{dataset}__matrix",
     )
-    sample = agreement["hsv"].get("plain|inv_hue", {})
-    print(f"  saved {path.name}  (hsv plain|inv_hue: "
-          f"acc={sample.get('accuracy_score', float('nan')):.3f})")
+    floor_key = f"plain:{categorizers[0]}|plain_twin:{categorizers[0]}"
+    print(f"  saved {path.name}  (floor {floor_key}: "
+          f"acc={agreement[floor_key]['accuracy_score']:.3f})")
 
-    # R2b -- model transfer from the plain Observer to every other one
-    plain = next(o for o in observers if o.name == "plain")
+    # R2b -- the plain model of each categorizer reads every same-kind Observer
     transfers = {}
-    transfers["plain_baseline"] = transfer_predictions(plain, twin)
-    print(f"  plain->plain baseline acc={transfers['plain_baseline']['hsv']['accuracy_score']:.3f}")
-    for target in observers:
-        if target.name == "plain":
-            continue
-        transfers[target.name] = transfer_predictions(plain, target)
-        readout = transfers[target.name]["hsv"]
-        print(f"  plain->{target.name}: hsv acc={readout['accuracy_score']:.3f} "
-              f"v_m={readout['v_measure_score']:.3f}")
+    for cat_name in categorizers:
+        plain = next(o for o in observers if o.name == f"plain:{cat_name}")
+        twin = next(t for t in twins if t.name == f"plain_twin:{cat_name}")
+        cat_transfers = {"plain_baseline": transfer_predictions(plain, twin)}
+        print(f"  [{cat_name}] plain->plain baseline "
+              f"acc={cat_transfers['plain_baseline']['accuracy_score']:.3f}")
+        for target in observers:
+            if target.name == f"plain:{cat_name}":
+                continue
+            cat_transfers[target.name] = transfer_predictions(plain, target)
+            readout = cat_transfers[target.name]
+            print(f"    plain:{cat_name} -> {target.name}: "
+                  f"acc={readout['accuracy_score']:.3f} v_m={readout['v_measure_score']:.3f}")
+        transfers[cat_name] = cat_transfers
     path = save_run(
         results_dir, "R2b",
-        {"dataset": dataset, "split_seed": seed, "source": "plain"},
+        {
+            "dataset": dataset,
+            "split_seed": seed,
+            "train_size": train_size,
+            "source": "plain",
+            "inversion_params": INVERSION_PARAMS,
+        },
         transfers,
         name=f"{dataset}__transfers",
     )
@@ -90,6 +130,8 @@ def main() -> None:
     parser.add_argument("--only", default=None,
                         help="comma-separated Observer-name substrings; "
                              "satfaces defaults to the key Observers")
+    parser.add_argument("--categorizers", default="LDA,MLP,KMeans",
+                        help="comma-separated naming-model kinds")
     parser.add_argument("--satfaces-train-size", type=int, default=20000,
                         help="stratified train subsample for satfaces; 0 keeps the full frame")
     parser.add_argument("--seed", type=int, default=SEED)
@@ -102,7 +144,8 @@ def main() -> None:
             only = ",".join(SATFACES_ONLY)
         only = only.split(",") if only else None
         train_size = 0 if dataset == "rgb" else args.satfaces_train_size
-        run_r2(dataset, args.seed, Path(args.results_dir), only, train_size)
+        run_r2(dataset, args.seed, Path(args.results_dir), only,
+               list(args.categorizers.split(",")), train_size)
 
 
 if __name__ == "__main__":

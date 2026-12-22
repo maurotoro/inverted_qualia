@@ -86,12 +86,12 @@ is code + runs (dashboard/results doc come later as their own plan).
 
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
-| TASK-021 | Update `experiments/run_common.py`: matrix = 3 categorizers × 8 inversions (incl. `shift_hue` at amount 0.5), `build_observers(dataset, seed, only, categorizers)`, `SEED`, `SPACE_COLUMNS` re-export; record inversion parameters in run configs | | |
-| TASK-021b | Implement `shift_hue` in `color_spaces/inversions.py` with rotation semantics (h → h + amount mod 1), tests for the rotation math, the amount=0 identity, and the pairing change | | |
-| TASK-022 | Update `experiments/run_R1_consistency.py`: `n_iter=1` for deterministic categorizers; config records categorizer; slug includes it | | |
-| TASK-023 | Update `experiments/run_R2_crosspred.py`: one plain twin per categorizer (noise floor), transfers within categorizer, config records categorizer | | |
-| TASK-024 | Retire `experiments/run_R3_crossspace.py` — cross-space transfer has no object under the single perception space; a perception-space robustness arm (rerunning with `PERCEPTION_SPACE` = rgb/hsv) is optional later | | |
-| TASK-025 | rgb smoke: R1 (`--n-iter 3`) + R2 + R3 into a scratch results dir; all outputs valid JSON; commit | | |
+| TASK-021 | Update `experiments/run_common.py`: matrix = 3 categorizers × 8 inversions (incl. `shift_hue` at amount 0.5), `build_observers(dataset, seed, only, categorizers)`, `SEED`, `SPACE_COLUMNS` re-export; record inversion parameters in run configs | ✅ | 2026-12-22 |
+| TASK-021b | Implement `shift_hue` in `color_spaces/inversions.py` with rotation semantics (h → h + amount mod 1), tests for the rotation math, the amount=0 identity, and the pairing change | ✅ | 2026-12-22 |
+| TASK-022 | Update `experiments/run_R1_consistency.py`: `n_iter=1` for deterministic categorizers; config records categorizer; slug includes it | ✅ | 2026-12-22 |
+| TASK-023 | Update `experiments/run_R2_crosspred.py`: one plain twin per categorizer (noise floor), transfers within categorizer, config records categorizer | ✅ | 2026-12-22 |
+| TASK-024 | Retire `experiments/run_R3_crossspace.py` — cross-space transfer has no object under the single perception space; a perception-space robustness arm (rerunning with `PERCEPTION_SPACE` = rgb/hsv) is optional later | ✅ | 2026-12-22 |
+| TASK-025 | rgb smoke: R1 (`--n-iter 3`) + R2 + R3 into a scratch results dir; all outputs valid JSON; commit | ✅ | 2026-12-22 |
 
 ### Implementation Phase 4
 
