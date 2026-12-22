@@ -32,8 +32,9 @@ from inverted_qualia.color_spaces import (
     inv_hue,
     inv_sat,
     inv_val,
-    rand_all,
     rand_hue,
+    scramble_qualia,
+    scramble_within_family,
 )
 
 
@@ -177,6 +178,11 @@ class Observer:
     ) -> tuple[pd.DataFrame, pd.DataFrame]:
         """Load the Qualia space, apply the Inversion, and set the Prototypes.
 
+        The Prototypes are derived from the Qualia space the Observer will
+        cluster -- its own experienced colors -- except for Inversions marked
+        with ``anchor_with_plain_prototypes`` (the scrambling control), which
+        keep the plain Prototypes per ADR-0001.
+
         Args:
             file: file with the color data.
             inversion: an Inversion of the Qualia space.
@@ -185,28 +191,40 @@ class Observer:
             The Qualia space and the Prototypes, one per Color family.
 
         Raises:
-            TypeError: If the inversion is not callable.
             ValueError: If the file format is not recognized.
         """
         if not isinstance(file, Path):
             file = Path(file)
         df_qualia = get_df_qualia(file)
-        if inversion is not None:
+        if inversion is None:
+            df_prototype = self._derive_prototypes(file, df_qualia)
+        elif getattr(inversion, "anchor_with_plain_prototypes", False):
+            # ADR-0001: a scrambling control keeps the plain Prototypes, so
+            # they are derived before the Qualia space is scrambled
+            df_prototype = self._derive_prototypes(file, df_qualia)
             df_qualia = inversion(df_qualia)
-        if "rgb" in file.name:
-            # The Prototype of a family is the color named after it
-            df_prototype = (
-                df_qualia.loc[df_qualia.loc[:, "color_family"].dropna().unique(), :]
-            )
-        elif "satfaces" in file.name:
-            # The Prototype of a family is the median of its colors
-            cols = [l for ls in self._labels for l in ls] + ["color_family"]
-            df_prototype = (
-                df_qualia.loc[:, cols].groupby("color_family").median()
-            )
         else:
-            raise ValueError("Is not possible to set a Prototype DataFrame.")
+            df_qualia = inversion(df_qualia)
+            df_prototype = self._derive_prototypes(file, df_qualia)
         return df_qualia, df_prototype
+
+    def _derive_prototypes(
+        self,
+        file: Path,
+        df_qualia: pd.DataFrame,
+    ) -> pd.DataFrame:
+        """Derive the Prototypes, one per Color family.
+
+        For the rgb dataset the Prototype of a family is the color named
+        after it; for the satfaces dataset it is the median of the family's
+        colors.
+        """
+        if "rgb" in file.name:
+            return df_qualia.loc[df_qualia.loc[:, "color_family"].dropna().unique(), :]
+        if "satfaces" in file.name:
+            cols = [l for ls in self._labels for l in ls] + ["color_family"]
+            return df_qualia.loc[:, cols].groupby("color_family").median()
+        raise ValueError("Is not possible to set a Prototype DataFrame.")
 
     def set_classification_frames(self) -> None:
         """Split the Qualia space into train, test and eval_set frames.

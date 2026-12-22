@@ -37,7 +37,7 @@ A coordinate system for colors. This project uses three: **RGB**, **HSV**, and *
 Colors as an **Observer** experiences them: a **Color space** after that observer's **Inversion** has been applied.
 
 **Inversion**:
-A transformation of a **Qualia space** modelling an inverted-experience scenario: reflecting one HSV channel (hue, saturation, or value) or shuffling hues / labels at random.
+A transformation of a **Qualia space** modelling an inverted-experience scenario: reflecting one HSV channel (hue, saturation, or value) or scrambling the experienced colors — globally (the detection control, kept anchored to the plain Prototypes) or within each **Color family** (the undetectability candidate). See `docs/adr/0001-inversion-semantics-and-label-policy.md`.
 
 **Color name**:
 An empirically collected color label from the XKCD color survey (e.g. "cloudy blue"), paired with an RGB value.

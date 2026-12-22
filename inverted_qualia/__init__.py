@@ -6,8 +6,9 @@ from inverted_qualia.color_spaces import (
     inv_hue,
     inv_sat,
     inv_val,
-    rand_all,
     rand_hue,
+    scramble_qualia,
+    scramble_within_family,
 )
 from inverted_qualia.observer import (
     AgglomerativeDiscriminator,
@@ -28,6 +29,7 @@ __all__ = [
     "inv_hue",
     "inv_sat",
     "inv_val",
-    "rand_all",
     "rand_hue",
+    "scramble_qualia",
+    "scramble_within_family",
 ]

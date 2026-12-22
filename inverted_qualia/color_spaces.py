@@ -248,10 +248,36 @@ def rand_hue(df_qual: pd.DataFrame) -> pd.DataFrame:
     return df_inv
 
 
-def rand_all(df_qual: pd.DataFrame) -> pd.DataFrame:
+# Value columns of the qualia space: the color coordinates in all spaces
+_VALUE_COLS = ["r", "g", "b", "h", "s", "v", "c", "i", "e"]
+
+
+def scramble_qualia(df_qual: pd.DataFrame) -> pd.DataFrame:
+    """Scramble the experienced colors across all stimuli (control Inversion).
+
+    The color values move as a whole to another stimulus, so the Observer
+    experiences a random color for each stimulus but keeps assigning the
+    standard labels. Per ADR-0001 this control Observer is anchored with the
+    plain Prototypes: set_qualia derives them before scrambling.
+    """
     df_inv = df_qual.copy()
-    # A function that randomizes all value pairs
-    # Just change the index, ceteris paribus
-    ixs = pd.Index(df_inv.index.to_frame().sample(frac=1., replace=0).values)
-    df_inv = df_inv.set_index(ixs)
+    df_inv.loc[:, _VALUE_COLS] = df_inv.loc[:, _VALUE_COLS].sample(frac=1.0).values
+    return df_inv
+
+
+# ADR-0001: the scrambling control is anchored with the plain Prototypes
+scramble_qualia.anchor_with_plain_prototypes = True
+
+
+def scramble_within_family(df_qual: pd.DataFrame) -> pd.DataFrame:
+    """Scramble the experienced colors within each Color family (candidate Inversion).
+
+    Each stimulus experiences a random color of its own Color family: the
+    family structure of the Qualia space survives the scramble, and the
+    Observer stays anchored with its own Prototypes (ADR-0001). Rows without
+    a Color family keep their colors.
+    """
+    df_inv = df_qual.copy()
+    for _, ix in df_qual.groupby("color_family").groups.items():
+        df_inv.loc[ix, _VALUE_COLS] = df_qual.loc[ix, _VALUE_COLS].sample(frac=1.0).values
     return df_inv
